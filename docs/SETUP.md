@@ -275,10 +275,10 @@ Inquira has a built-in MCP server at `https://YOUR-APP/api/mcp`.
 3. Click **Connect**. Claude opens Inquira's sign-in and consent page.
 4. Sign in as an owner or admin → **Allow**.
 
-This uses OAuth (DCR + PKCE). You can revoke it any time in **Settings → Claude / MCP**.
+This uses OAuth (DCR + PKCE): **no token is needed**. **Settings → Claude / MCP** shows the address with a copy button, and lists who has access with **Revoke**.
 
-**Claude Code / MCP Inspector (bearer token):**
-1. Go to **Settings → Claude / MCP** → name a token → **Create token**. Copy it now; it's shown once.
+**Only for developers: Claude Code in a terminal / MCP Inspector (bearer token).** Not needed for claude.ai, the desktop app or phone.
+1. Go to **Settings → Claude / MCP → For developers (optional): tokens** → name a token → **Create token**. Copy it now; it's shown once.
 2. For Claude Code:
    ```bash
    claude mcp add --transport http inquira https://YOUR-APP/api/mcp --header "Authorization: Bearer inq_mcp_…"

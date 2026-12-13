@@ -4,6 +4,11 @@ What a user or an operator would notice, newest first. Internal refactors are no
 
 ## Unreleased
 
+### 13 Dec 2026 — Settings → Claude / MCP is simpler
+- The page now starts with **Connect Claude** (web, desktop app, phone): the three steps and the connector address with a **Copy** button. No token is needed for that.
+- **Who has access** lists the Claude connection and any tokens, each with **Revoke**; revoked and expired ones are folded away.
+- Creating a token moved under **For developers (optional)**: it is only for tools without a sign-in page (Claude Code in a terminal, the MCP Inspector, scripts).
+
 ### 13 Dec 2026 — Clearer message after an update
 - A page opened before Inquira was updated could not save (for example **Save OAuth client** on Settings → Gmail) and showed "This page couldn't load". It now says **"Inquira was updated while this page was open"** with a **Reload the page** button; reload and do it again.
 

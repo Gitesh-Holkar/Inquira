@@ -215,11 +215,17 @@ test("main flows", async ({ page }) => {
   await noHorizontalScroll(page);
   await shot(page, "08-settings");
   await page.goto("/settings?tab=mcp");
+  // The connector comes first; tokens are folded away under "For developers" (owner, 13 Dec 2026).
+  await expect(page.getByRole("heading", { name: /Connect Claude/ })).toBeVisible();
+  await expect(page.getByText(/\/api\/mcp$/).first()).toBeVisible();
+  await expect(page.getByLabel("Token name")).toBeHidden();
+  await page.getByText("For developers (optional): tokens").click();
   await expect(async () => {
     await page.getByLabel("Token name").fill(`e2e-${test.info().project.name}`);
     await page.getByRole("button", { name: "Create token" }).click();
     await expect(page.getByText(/won't be shown again/)).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
+  await expect(page.getByRole("list", { name: "Active access" })).toContainText(`e2e-${test.info().project.name}`);
   await shot(page, "09-mcp-token");
 
   // IndiaMART log

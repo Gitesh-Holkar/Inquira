@@ -252,7 +252,7 @@ Each module has `schema.ts` (tables), `service.ts` (logic) and sometimes `types.
 | `buildMcpServer(ctx)` | Registers the 15 MCP tools (`MCP_TOOL_NAMES`); each calls a service and is audited. |
 | `untrusted(id, body)`, `UNTRUSTED_NOTE` | Wrap email text in delimiters (prompt-injection defence). |
 | `authenticateBearer(token)` | Bearer token → MCP actor context. |
-| `createMcpToken`, `listMcpTokens`, `revokeMcpToken` | Manual tokens (Settings → Claude / MCP). |
+| `createMcpToken`, `listMcpTokens`, `revokeMcpToken` | Settings → Claude / MCP (`components/settings/tokens.tsx`, `McpTokens`): the connector steps and address first, who has access with Revoke, developer tokens folded under "For developers". |
 | `registerOAuthClient`, `validateAuthorizeRequest`, `issueAuthorizationCode`, `tokenEndpoint`, `redirectMatches`, `validRedirectUri`, `getOAuthClient`, `OAuthError` | OAuth 2.1 (DCR + PKCE, rotating refresh tokens) for claude.ai custom connectors. |
 
 ### ai (`ai/*`) — AI tiers (GOAL G-AI-*, ADR-031)
