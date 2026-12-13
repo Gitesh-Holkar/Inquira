@@ -15,7 +15,7 @@ import { createOutboundRule, removeOutboundRule, saveOutboundSettings } from "@/
 import { backupNow } from "@/modules/backup/service";
 import type { OutboundSettings } from "@/modules/outbound/types";
 import type { z } from "zod";
-import { changeMemberRole, createSignInLink, inviteMember, removeMember, setMemberAccess } from "@/modules/core/members";
+import { changeMemberRole, createSignInLink, inviteMember, removeMember, setMemberAccess, setMemberPhone } from "@/modules/core/members";
 import type { AbilityId } from "@/modules/core/permissions";
 import type { Role } from "@/modules/core/types";
 
@@ -116,6 +116,13 @@ export async function removeMemberAction(memberId: string) {
 export async function setMemberAccessAction(memberId: string, abilities: AbilityId[]) {
   const s = await requireSession("members.manage");
   const r = await runAction(() => setMemberAccess(s.ctx, { memberId, abilities }));
+  revalidatePath("/settings");
+  return r.ok ? { ok: true as const } : r;
+}
+/** Settings → Members → Work phone: an IndiaMART call answered on this number shows the member as "Handled by". */
+export async function setMemberPhoneAction(memberId: string, phone: string) {
+  const s = await requireSession("members.manage");
+  const r = await runAction(() => setMemberPhone(s.ctx, { memberId, phone }), phone.trim() ? "Phone saved" : "Phone removed");
   revalidatePath("/settings");
   return r.ok ? { ok: true as const } : r;
 }

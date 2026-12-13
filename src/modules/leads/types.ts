@@ -15,6 +15,23 @@ export const STATUS_LABELS: Record<LeadStatus, string> = {
   not_relevant: "Not relevant",
 };
 
+/**
+ * "Converted?" (the team's sheet) is read from the status, so it can never disagree with it: Won = yes;
+ * Lost or Not relevant = no; anything else = not yet.
+ */
+export type Converted = "yes" | "no" | "open";
+export const CONVERTED_LABELS: Record<Converted, string> = { yes: "Yes", no: "No", open: "Not yet" };
+export function convertedOf(status: LeadStatus): Converted {
+  return status === "won" ? "yes" : status === "lost" || status === "not_relevant" ? "no" : "open";
+}
+
+/** Order value in ₹ = volume (kg) × rate (₹/kg), rounded to paise; null unless both are known. */
+export function orderValue(volumeKg: string | number | null | undefined, ratePerKg: string | number | null | undefined): number | null {
+  if (volumeKg === null || volumeKg === undefined || ratePerKg === null || ratePerKg === undefined) return null;
+  const v = Number(volumeKg) * Number(ratePerKg);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+}
+
 export const SOURCE_LABELS: Record<LeadSource, string> = {
   tradeindia: "TradeIndia",
   indiamart: "IndiaMART",
@@ -65,6 +82,12 @@ export type NormalizedLead = {
   isInternational?: boolean;
   gmailThreadId?: string | null;
   gmailMessageId?: string | null;
+  /** A phone call to the company (the Calls tab). */
+  isCall?: boolean;
+  /** Seconds the call lasted (0 = missed); IndiaMART's API only. */
+  callDurationSeconds?: number | null;
+  /** The company's number that took the call; IndiaMART's API only. Matched to a member's phone for "Handled by". */
+  callReceiverPhone?: string | null;
 };
 
 export const listLeadsInput = z.object({
@@ -76,6 +99,8 @@ export const listLeadsInput = z.object({
   intent: z.enum(LEAD_INTENTS).optional(),
   /** Leads the rules and AI could not complete: no product or no intent (the review queue, G-AI-6). */
   needsDetails: z.boolean().optional(),
+  /** Phone calls only (the Calls tab), replied or not. */
+  calls: z.boolean().optional(),
   /** "no": not replied yet (the default Leads tab, "Pending"); "yes": replied (see `REPLIED` in service.ts). */
   replied: z.enum(["yes", "no"]).optional(),
   /** "score": best leads first (G-UND-6); default newest first. */

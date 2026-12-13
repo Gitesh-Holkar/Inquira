@@ -24,6 +24,9 @@ import { Button } from "@/components/ui/button";
 import { EMAIL_CLASS_LABEL, SourceBadge, StatusBadge } from "@/components/status";
 import { CallButton, CopyButton, QuoteButton, WhatsAppButton } from "@/components/leads/actions";
 import { DeleteLeadButton, EditLeadButton, NoteForm, RemoveNoteButton, ReplyState, StatusChanger } from "@/components/leads/detail-client";
+import { OutcomeButton } from "@/components/leads/outcome";
+import { callLabel, ConvertedBadge, orderText } from "@/components/leads/outcome-format";
+import { listTeam } from "@/modules/core/members";
 
 export const metadata: Metadata = { title: "Lead" };
 
@@ -47,10 +50,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     throw e;
   }
   const { lead, notes, statusChanges } = detail;
-  const [emails, quotes, auditRows, products, outgoing] = await Promise.all([
+  const [emails, quotes, auditRows, products, outgoing, team] = await Promise.all([
     listEmailsForLead(s.ctx, { leadId: id }), listQuotationsForLead(s.ctx, { leadId: id }), listAudit(s.ctx, { entityType: "lead", entityId: id, limit: 50 }), listProducts(s.ctx, {}),
     can(s.ctx, "quotes.read") ? messagesForLead(s.ctx, { leadId: id }) : Promise.resolve([]),
+    can(s.ctx, "leads.edit") ? listTeam(s.ctx, {}) : Promise.resolve([]),
   ]);
+  const outcome = {
+    leadId: lead.id, buyer: lead.contactName ?? lead.companyName ?? "this lead", handledBy: lead.handledBy, handledByName: lead.handledByName, remark: lead.remark,
+    converted: lead.converted, orderVolumeKg: lead.orderVolumeKg, orderRatePerKg: lead.orderRatePerKg, orderValue: lead.orderValue,
+  };
   const product = products.find((p) => p.id === lead.productId);
   const docs = lead.productId && can(s.ctx, "documents.read") && product ? await documentsForProduct(s.ctx, { productId: lead.productId }) : [];
   const canWrite = can(s.ctx, "leads.update_status");
@@ -70,6 +78,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge status={lead.status} />
             <SourceBadge source={lead.source} channel={lead.channel} />
+            {lead.isCall ? <Badge tone="info">Call</Badge> : null}
             {lead.isInternational ? <Badge tone="warning"><Globe2 className="size-3" />International</Badge> : null}
             {lead.intent ? <Badge tone="info">{INTENT_LABELS[lead.intent]}</Badge> : null}
             {lead.belowMoq ? <Badge tone="warning">Below MOQ</Badge> : null}
@@ -100,6 +109,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 <dt className="text-muted">Phone</dt><dd className="tabular-nums">{lead.phone ? formatPhone(lead.phone) : "—"}</dd>
                 <dt className="text-muted">Email</dt><dd className="min-w-0 break-all">{lead.email ?? "—"}</dd>
                 <dt className="text-muted">Location</dt><dd>{where || "—"}</dd>
+                {lead.isCall ? (
+                  <>
+                    <dt className="text-muted">Call</dt>
+                    <dd className={lead.callDurationSeconds === 0 ? "text-danger" : undefined}>
+                      {callLabel(lead.callDurationSeconds)}{lead.callReceiverPhone ? <span className="tabular-nums"> on {formatPhone(lead.callReceiverPhone)}</span> : null}
+                      {lead.callDurationSeconds === null ? <span className="text-xs text-muted"> (the portal did not say how long)</span> : null}
+                    </dd>
+                  </>
+                ) : null}
                 {docs.length ? (
                   <>
                     <dt className="text-muted">Documents</dt>
@@ -215,6 +233,18 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <ReplyState leadId={lead.id} canEdit={canWrite} state={
                 lead.outboxPending ? "outbox" : lead.repliedAt && lead.lastBuyerMessageAt && lead.lastBuyerMessageAt > lead.repliedAt ? "buyer_wrote" : lead.repliedAt ? "replied" : "not_replied"
               } repliedAt={lead.repliedAt?.toISOString() ?? null} />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Outcome</CardTitle></CardHeader>
+            <CardContent className="grid gap-3">
+              <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
+                <dt className="text-muted">Handled by</dt><dd>{lead.handledByName ?? "—"}</dd>
+                <dt className="text-muted">Converted?</dt><dd><ConvertedBadge c={lead.converted} /></dd>
+                <dt className="text-muted">Order</dt><dd className="tabular-nums">{orderText(outcome) ?? "—"}</dd>
+                <dt className="text-muted">Remark</dt><dd className="break-words">{lead.remark ?? "—"}</dd>
+              </dl>
+              {can(s.ctx, "leads.edit") ? <div><OutcomeButton o={outcome} team={team} /></div> : null}
             </CardContent>
           </Card>
           <Card>

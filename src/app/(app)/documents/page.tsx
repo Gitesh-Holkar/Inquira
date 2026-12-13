@@ -37,7 +37,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title="Documents" description="COA, TDS, MSDS and other files for your products. The latest valid file of a type can be attached to a quotation; expired files never are." />
-      {!storage ? <Alert tone="warning" className="mb-4" title="File storage is not set up on this site">Add SUPABASE_SERVICE_ROLE_KEY to the hosting settings (docs/SETUP.md section 2), then redeploy.</Alert> : null}
+      {!storage ? <Alert tone="warning" className="mb-4" title="File storage is not set up on this site">Add SUPABASE_SECRET_KEY to the hosting settings (docs/SETUP.md section 2), then redeploy.</Alert> : null}
       {canWrite && storage ? (
         <Card className="mb-4">
           <CardHeader><CardTitle>Add document</CardTitle></CardHeader>

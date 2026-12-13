@@ -1,16 +1,17 @@
 "use client";
 import { useState, useTransition } from "react";
-import { Copy, KeyRound, Link2, UserMinus, UserPlus } from "lucide-react";
+import { Copy, KeyRound, Link2, Phone, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog, DialogContent } from "@/components/ui/dialog";
 import { Alert, Badge, Field, Input, Select } from "@/components/ui/primitives";
 import { formatDate } from "@/lib/format";
-import { changeMemberRoleAction, createSignInLinkAction, inviteMemberAction, removeMemberAction, setMemberAccessAction } from "@/app/(app)/settings/actions";
+import { formatPhone } from "@/lib/phone";
+import { changeMemberRoleAction, createSignInLinkAction, inviteMemberAction, removeMemberAction, setMemberAccessAction, setMemberPhoneAction } from "@/app/(app)/settings/actions";
 import { ABILITIES, abilitiesFor, withRequirements, type AbilityId } from "@/modules/core/permissions";
 import type { Role } from "@/modules/core/types";
 
-export type MemberView = { id: string; userId: string; email: string; role: Role; granted: string[]; revoked: string[]; createdAt: string };
+export type MemberView = { id: string; userId: string; email: string; phone: string | null; role: Role; granted: string[]; revoked: string[]; createdAt: string };
 
 const ROLE_LABEL: Record<Role, string> = { owner: "Owner", admin: "Admin", sales: "Sales", qa: "QA", accounts: "Accounts", viewer: "Viewer" };
 const ROLE_ORDER: Role[] = ["owner", "admin", "sales", "qa", "accounts", "viewer"];
@@ -60,7 +61,7 @@ export function Members({ members, me, myRole, canManage, accountKind, loginUrl 
         </form>
       ) : null}
       {canManage && !accountKind ? (
-        <Alert tone="warning" title="Adding people is not set up on this site">Add SUPABASE_SERVICE_ROLE_KEY to the hosting settings (docs/SETUP.md section 2), then redeploy.</Alert>
+        <Alert tone="warning" title="Adding people is not set up on this site">Add SUPABASE_SECRET_KEY to the hosting settings (docs/SETUP.md section 2), then redeploy.</Alert>
       ) : null}
       {added ? (
         <Alert tone="success" title={`Next step for ${added.email}`}>
@@ -78,8 +79,10 @@ export function Members({ members, me, myRole, canManage, accountKind, loginUrl 
             <div className="min-w-0 flex-1">
               <p className="break-words font-medium">{m.email}{m.userId === me ? <span className="font-normal text-muted"> (you)</span> : null}</p>
               <p className="text-xs text-muted">Added {formatDate(m.createdAt)} · {ROLE_HELP[m.role]}</p>
+              <p className="text-xs text-muted">{m.phone ? <>Work phone <span className="tabular-nums">{formatPhone(m.phone)}</span></> : "No work phone"}</p>
               {m.role !== "owner" && m.granted.length + m.revoked.length ? <Badge tone="info" className="mt-1">Custom access</Badge> : null}
             </div>
+            {canManage ? <PhoneButton member={m} /> : null}
             {mayTouch(m) ? (
               <>
                 <Select aria-label={`Role of ${m.email}`} className="w-36" value={m.role} disabled={pending} onChange={(e) => {
@@ -192,3 +195,38 @@ function NewLinkButton({ member }: { member: MemberView }) {
   );
 }
 
+
+/**
+ * Settings → Members → Phone: the member's work phone. When IndiaMART reports that a call was answered on this
+ * number, the call shows this member as "Handled by" (Leads → Calls). Empty removes it.
+ */
+function PhoneButton({ member }: { member: MemberView }) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); setError(null); }}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)} aria-label={`Work phone of ${member.email}`}><Phone />Phone</Button>
+      <DialogContent title={`Work phone of ${member.email}`} description="IndiaMART says which number took each call. A call answered on this number shows this person as “Handled by” under Leads → Calls.">
+        <form className="grid gap-3" onSubmit={(e) => {
+          e.preventDefault();
+          const phone = String(new FormData(e.currentTarget).get("phone") ?? "");
+          start(async () => {
+            const r = await setMemberPhoneAction(member.id, phone);
+            if (!r.ok) return void setError(r.error);
+            toast.success(phone.trim() ? "Phone saved" : "Phone removed");
+            setOpen(false);
+          });
+        }}>
+          <Field label="Mobile number" htmlFor={`ph-${member.id}`} error={error ? [error] : undefined} hint="The number buyers reach through IndiaMART. Leave empty to remove it.">
+            <Input id={`ph-${member.id}`} name="phone" type="tel" inputMode="tel" autoComplete="off" defaultValue={member.phone ? formatPhone(member.phone) : ""} placeholder="98765 43210" />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save phone"}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

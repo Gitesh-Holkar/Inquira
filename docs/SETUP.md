@@ -52,13 +52,29 @@ These are the settings the app needs. Put them in Vercel (§3) and, for local us
 | Variable | Where to find it |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API Keys (Project URL) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same page, the **anon / publishable** key |
-| `SUPABASE_SERVICE_ROLE_KEY` | same page, the **service_role / secret** key (keep it secret). Needed on Vercel for **Settings → Members** (adding people) and **Documents** (storing files). It stays on the server. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | same page, **Publishable key** (starts with `sb_publishable_`) |
+| `SUPABASE_SECRET_KEY` | same page, **Secret keys** → the `default` key (starts with `sb_secret_`; keep it secret). Needed on Vercel for **Settings → Members** (adding people), **Documents** (storing files) and **Backups**. It stays on the server. |
 | `DATABASE_URL` | Supabase → **Connect** → **Transaction pooler** URI (port **6543**), with your DB password filled in |
 | `APP_URL` | Your app address with no trailing slash, e.g. `https://inquira-xyz.vercel.app` |
 | `APP_ENCRYPTION_KEY` | Run `npm run gen:keys` (or see below) — encrypts stored Gmail/TradeIndia credentials. **If you lose it, you must re-enter those credentials.** |
 | `CRON_SECRET` | Also printed by `npm run gen:keys`. It protects the sync endpoint. |
 | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` | Only needed for the `db:remote:*` scripts (not on Vercel). |
+
+Older sites used `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` (the legacy `anon` and `service_role` keys). Inquira still reads them while the new ones are not set, but Supabase retires them in early 2027: switch with §2a.
+
+### 2a. Switch to Supabase's new API keys (before early 2027)
+
+Supabase is retiring the legacy `anon` and `service_role` keys. While a site still uses them, owners and admins see a yellow note at the top of every page.
+
+1. Supabase → **Project Settings → API Keys**. Open the **Publishable and secret API keys** tab. If it offers **Create new API keys**, click it.
+2. Copy the **Publishable key** (`sb_publishable_…`) and the `default` **Secret key** (`sb_secret_…`; click the eye to reveal it).
+3. Vercel → the project → **Settings → Environment Variables**: add `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` with those values (Production, Preview and Development).
+4. **Deployments** → the latest one → **⋯ → Redeploy**. The new publishable key is built into the sign-in page, so a redeploy is needed.
+5. Check: sign out and sign in again; open **Settings → Backups → Back up now** (uses the secret key); the yellow note is gone.
+6. In Vercel, delete `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, and redeploy once more.
+7. Supabase → **Project Settings → API Keys → Legacy API keys**: **Disable JWT-based API keys**. Supabase says this can be undone if something breaks.
+
+The secret key never goes in a browser: Supabase refuses it from one. Inquira sends it only from the server, on the `apikey` header. `SUPABASE_ACCESS_TOKEN` (the migration scripts) is a different kind of token and does not change.
 
 To make the two secrets without installing anything, use the Vercel UI's **Generate** button if you see one. Otherwise open https://generate-secret.vercel.app/32 twice:
 - use the first value for `APP_ENCRYPTION_KEY`
@@ -200,6 +216,8 @@ Not everything about TradeIndia's API is documented publicly (limits, some field
 
 IndiaMART also shows or emails you a **Push key**. Inquira does not need it: IndiaMART sends each lead to the address, and the secret part of the address is what protects it. Keep the key private.
 
+**Who answered a call:** IndiaMART's push and pull say which of your numbers took each call. Under **Settings → Members → Phone**, enter each person's work phone; an answered call on that number then shows them as **Handled by** under **Leads → Calls**.
+
 If you ever lose the address or think someone else has it, click **New push address** and paste the new one into IndiaMART at once; the old one stops working.
 
 **Step 2, Pull key (optional: older leads and a safety net):**
@@ -243,7 +261,7 @@ Inquira prepares a reply for every new enquiry in **Outbox** (email when the buy
 
 ## 6d. Backups and the daily summary
 
-- **Backups** run by themselves every night after 01:00 IST and are kept 14 days, in the private `documents` bucket (folder `backups/`). They need `SUPABASE_SERVICE_ROLE_KEY` in Vercel (section 2); without it Settings → Backups says file storage is not set up. Once a week, an owner opens **Settings → Backups → Download** and keeps the file somewhere else (another drive or account). Restoring: `docs/RUNBOOK.md` section 5.
+- **Backups** run by themselves every night after 01:00 IST and are kept 14 days, in the private `documents` bucket (folder `backups/`). They need `SUPABASE_SECRET_KEY` in Vercel (section 2); without it Settings → Backups says file storage is not set up. Once a week, an owner opens **Settings → Backups → Download** and keeps the file somewhere else (another drive or account). Restoring: `docs/RUNBOOK.md` section 5.
 - **Daily summary:** Settings → Sending → **Daily summary**. When on, each evening after 19:30 IST the owners (or the addresses you enter) get one email from your Gmail with the day's numbers: new leads, replies sent by people and automatically, what is waiting, and the time to first reply. It needs Gmail connected and stops while sending is paused.
 - **Dashboard → Last 7 days** shows the same numbers for the week.
 

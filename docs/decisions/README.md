@@ -40,6 +40,8 @@ Each file has: Context, Problem, Options, Decision, Reasoning, Consequences, Sta
 | [ADR-032](ADR-032-outbound-pipeline.md) | One outbound pipeline with hold rules and modes; sending only through it | Accepted | 22 Nov 2026 |
 | [ADR-033](ADR-033-backups-as-company-files.md) | Backups are one file per company in its own file storage | Accepted | 22 Nov 2026 |
 | [ADR-034](ADR-034-replied-leads-hidden-not-erased.md) | Replied leads are hidden after some days, not erased | Accepted | 28 Nov 2026 |
+| [ADR-035](ADR-035-supabase-new-api-keys.md) | Supabase's new API keys, with the legacy names as a fallback | Accepted | 13 Dec 2026 |
+| [ADR-036](ADR-036-calls-and-lead-outcome.md) | Calls tab and the team's sheet on a lead ("Handled by", converted, order) | Accepted | 13 Dec 2026 |
 
 ## To be written when the work reaches them
 

@@ -95,7 +95,7 @@ describe("members (G-PLT-2)", () => {
     const { ctx: b } = await setupOrgWithUser("owner");
     const bMember = (await listMembers(b, {}))[0]!;
     await expect(removeMember(a, { memberId: bMember.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(inviteMember(a, { email: "z@example.com", role: "sales" }, { accounts: null })).rejects.toThrow(/SUPABASE_SERVICE_ROLE_KEY/);
+    await expect(inviteMember(a, { email: "z@example.com", role: "sales" }, { accounts: null })).rejects.toThrow(/SUPABASE_SECRET_KEY/);
   });
 });
 
@@ -106,12 +106,14 @@ describe("Supabase sign-in accounts", () => {
     const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
-      expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer service-key");
+      // A new secret key (sb_secret_…) goes on apikey only, never as a Bearer token (src/lib/supabase-keys.test.ts).
+      expect(init?.headers as Record<string, string>).toMatchObject({ apikey: "sb_secret_test" });
+      expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
       if (url.includes("/auth/v1/admin/users?page=")) return new Response(JSON.stringify({ users }), { status: 200 });
       if (url.endsWith("/auth/v1/admin/users") && init?.method === "POST") return new Response(JSON.stringify({ id: "u-new" }), { status: 200 });
       throw new Error(`unexpected call ${url}`);
     }) as typeof fetch;
-    const cfg = { url: "https://proj.supabase.example/", serviceKey: "service-key" };
+    const cfg = { url: "https://proj.supabase.example/", serviceKey: "sb_secret_test" };
     expect(await findOrCreateSupabaseUser(cfg, "existing@example.com", f)).toEqual({ id: "u-1", created: false });
     expect(await findOrCreateSupabaseUser(cfg, "new@example.com", f)).toEqual({ id: "u-new", created: true });
     expect(JSON.parse(calls.at(-1)!.body!)).toEqual({ email: "new@example.com", email_confirm: true }); // no password is ever set

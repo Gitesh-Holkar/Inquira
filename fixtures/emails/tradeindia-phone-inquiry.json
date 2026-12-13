@@ -1,0 +1,30 @@
+{
+  "format": "tradeindia.inquiry",
+  "subject": "Hi Mr Ravi Kumar, Check Inquiry for Mung Isolate Protein from Phone Inquiry through TradeIndia",
+  "date": "2026-11-12T04:19:09Z",
+  "text": ".",
+  "html": "<table><tbody><tr><td>\n<p><span> Dear Mr Ravi Kumar</span>\nYou are receiving this mail as you're a registered user of TradeIndia - India's largest B2B e-commerce portal.<br />\n<span> You have a new inquiry. Act quickly and increase your chances of conversion.</span></p>\n<ul>\n<li><span>Sender Name:</span>&nbsp;&nbsp;Phone Inquiry </li>\n<li><span>Product Details:</span>&nbsp;&nbsp;Mung Isolate Protein </li>\n<li><span>Requirement Details:</span> &nbsp;&nbsp;Dear Mr Ravi Kumar,\n    Buyer needs a Call Back Immediately at +919000001202.\n    We have looked at your catalog hosted at www.tradeindia.com\n    and are pleased to forward you queries about the following item.\n\n        Inquired Product URL : https://www.seller.example/mung-isolate-protein-0000000.html\n        Product Name: Mung Isolate Protein\n        Product Code: 02\n\n*** Do not reply to this email. Contact at  as inquiry has been sent via mobile. ***</li>\n<li><span>Buyer Details:</span> &nbsp;&nbsp; </li>\n</ul>\n<a href=\"http://delivery.bouncesto.tradeindia.com/XXXX?id=redacted&ext=cmZpX2lkPTkwMDAwMDAyMSZhbXA7c2VjdGlvbj1JbmJveCNteVJlcGx5\">Click here to check inquiry</a>\n</td></tr></tbody></table>\n<br><img src=\"https://inquiry.tradeindia.com/utils/email_read.html?key=redacted&email_key=1&rfi_id=900000021&mailer_id=523\">",
+  "expected": {
+    "classification": "inquiry",
+    "source": "tradeindia",
+    "kind": "inquiry",
+    "source_ref": "900000021",
+    "contact_name": null,
+    "phone": "+919000001202",
+    "email": null,
+    "product": "Mung Isolate Protein",
+    "international": false,
+    "message_contains": "asked for a call back",
+    "call": true,
+    "extras": {
+      "channel": "call"
+    }
+  },
+  "to": [
+    "sales@seller.example"
+  ],
+  "cc": [],
+  "id": "tradeindia-phone-inquiry",
+  "from": "Tradeindia Inquiry <inquiry.paid@rfis.tradeindia.com>",
+  "_anonymised": true
+}

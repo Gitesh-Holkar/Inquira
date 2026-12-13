@@ -9,13 +9,15 @@
  * Refuses to run if the remote project already has an organisation (idempotency).
  *
  * Needs: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, NEXT_PUBLIC_SUPABASE_URL,
- *        SUPABASE_SERVICE_ROLE_KEY, SEED_OWNER_EMAIL, local Postgres binaries (scripts/local-db.sh).
+ *        SUPABASE_SECRET_KEY (or the legacy SUPABASE_SERVICE_ROLE_KEY), SEED_OWNER_EMAIL, local Postgres
+ *        binaries (scripts/local-db.sh).
  */
 import { execSync } from "node:child_process";
+import { supabaseKeys } from "@/lib/env";
 import { ensureSupabaseUser, maskEmail, parseOwnerEmail } from "./seed";
 
-const need = ["SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SEED_OWNER_EMAIL"];
-const missing = need.filter((k) => !process.env[k]);
+const need = ["SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF", "NEXT_PUBLIC_SUPABASE_URL", "SEED_OWNER_EMAIL"];
+const missing = [...need.filter((k) => !process.env[k]), ...(supabaseKeys().secret ? [] : ["SUPABASE_SECRET_KEY"])];
 if (missing.length) {
   console.error("Missing env:", missing.join(", "));
   process.exit(1);

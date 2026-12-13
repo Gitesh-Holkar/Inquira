@@ -28,7 +28,8 @@ export function HashSessionHandler() {
     const accessToken = hash.get("access_token");
     const refreshToken = hash.get("refresh_token");
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    // Written out in full so the build inlines them; the legacy anon key only until the publishable one is set.
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!accessToken || !refreshToken || !url || !key) return;
     const supabase = createBrowserClient(url, key);
     void supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken }).then(({ error }) => {

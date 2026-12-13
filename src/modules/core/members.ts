@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { Tx } from "@/db/client";
 import { accountDirectory, accountKind, type AccountDirectory } from "@/lib/accounts";
 import { appUrl, isLocalAuth } from "@/lib/env";
+import { toE164 } from "@/lib/phone";
 import { createSetupLink, findLocalUserByEmail, hashPassword } from "@/lib/local-auth";
 import { AppError, forbidden, notFound } from "@/lib/errors";
 import { audit, emit } from "./audit";
@@ -55,7 +56,7 @@ export const listMembers = defineService({
   input: z.object({}).default({}),
   permission: "settings.read",
   handler: (ctx, _i, tx) =>
-    tx.select({ id: memberships.id, userId: memberships.userId, email: memberships.email, displayName: memberships.displayName, role: memberships.role, granted: memberships.granted, revoked: memberships.revoked, createdAt: memberships.createdAt })
+    tx.select({ id: memberships.id, userId: memberships.userId, email: memberships.email, displayName: memberships.displayName, phone: memberships.phone, role: memberships.role, granted: memberships.granted, revoked: memberships.revoked, createdAt: memberships.createdAt })
       .from(memberships).where(and(eq(memberships.orgId, ctx.orgId), isNull(memberships.deletedAt))).orderBy(asc(memberships.createdAt)),
 });
 
@@ -70,7 +71,7 @@ export async function inviteMember(ctx: Ctx, raw: z.input<typeof inviteInput>, d
   authorize(ctx, "members.manage");
   assertMayManage(ctx, input.role);
   const dir = deps.accounts === undefined ? accountDirectory() : deps.accounts;
-  if (!dir) throw new AppError("INTEGRATION", "Adding people needs SUPABASE_SERVICE_ROLE_KEY in the hosting settings (docs/SETUP.md section 2).");
+  if (!dir) throw new AppError("INTEGRATION", "Adding people needs SUPABASE_SECRET_KEY in the hosting settings (docs/SETUP.md section 2).");
   const account = await dir.findOrCreate(input.email);
   const added = await runTx(ctx, async (tx) => {
     const [existing] = await tx.select().from(memberships).where(and(eq(memberships.orgId, ctx.orgId), eq(memberships.userId, account.id)));
@@ -202,3 +203,66 @@ export const setMemberAccess = defineService({
   },
 });
 
+
+// ---------- the team on leads: "Handled by" (owner's request of 13 Dec 2026) ----------
+
+/** How a member is shown: their name, else the part of their email before the @. */
+export const memberLabel = (m: { displayName: string | null; email: string }) => m.displayName?.trim() || m.email.split("@")[0]!;
+
+/** Every current member's user id and label, for "Handled by" on leads. */
+export async function memberNamesInternal(tx: Tx, orgId: string): Promise<Map<string, string>> {
+  const rows = await tx.select({ userId: memberships.userId, displayName: memberships.displayName, email: memberships.email })
+    .from(memberships).where(and(eq(memberships.orgId, orgId), isNull(memberships.deletedAt)));
+  return new Map(rows.map((r) => [r.userId, memberLabel(r)]));
+}
+
+/** The member whose work phone took a call (IndiaMART tells which number did), or null. */
+export async function memberByPhoneInternal(tx: Tx, orgId: string, phone: string | null | undefined): Promise<string | null> {
+  const e164 = toE164(phone);
+  if (!e164) return null;
+  const [m] = await tx.select({ userId: memberships.userId }).from(memberships)
+    .where(and(eq(memberships.orgId, orgId), eq(memberships.phone, e164), isNull(memberships.deletedAt))).limit(1);
+  return m?.userId ?? null;
+}
+
+/** Whether a user id is a current member of the company (a "Handled by" must be one). */
+export async function isMemberInternal(tx: Tx, orgId: string, userId: string): Promise<boolean> {
+  const [m] = await tx.select({ id: memberships.id }).from(memberships)
+    .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId), isNull(memberships.deletedAt))).limit(1);
+  return !!m;
+}
+
+/** The team as people working on leads see it: who can be "Handled by". No emails or roles are needed there. */
+export const listTeam = defineService({
+  name: "core.listTeam",
+  input: z.object({}).default({}),
+  permission: "leads.read",
+  handler: async (ctx, _i, tx) => {
+    const rows = await tx.select({ userId: memberships.userId, displayName: memberships.displayName, email: memberships.email })
+      .from(memberships).where(and(eq(memberships.orgId, ctx.orgId), isNull(memberships.deletedAt))).orderBy(asc(memberships.createdAt));
+    return rows.map((r) => ({ userId: r.userId, name: memberLabel(r) }));
+  },
+});
+
+/**
+ * A member's work phone. An IndiaMART call answered on this number then shows them as "Handled by". Empty clears
+ * it; two members cannot share a number (the call could not tell them apart).
+ */
+export const setMemberPhone = defineService({
+  name: "core.setMemberPhone",
+  input: z.object({ memberId: z.string().uuid(), phone: z.string().trim().max(30) }),
+  permission: "members.manage",
+  handler: async (ctx, input, tx) => {
+    const m = await activeMember(tx, ctx.orgId, input.memberId);
+    const phone = input.phone ? toE164(input.phone) : null;
+    if (input.phone && !phone) throw new AppError("VALIDATION", "Enter a mobile number, for example 98765 43210 or +91 98765 43210.");
+    if (phone) {
+      const other = await memberByPhoneInternal(tx, ctx.orgId, phone);
+      if (other && other !== m.userId) throw new AppError("VALIDATION", "Another member already has this number.");
+    }
+    if ((m.phone ?? null) === phone) return m;
+    const [row] = await tx.update(memberships).set({ phone }).where(eq(memberships.id, m.id)).returning();
+    await audit(tx, ctx, { action: "member.phone", entityType: "membership", entityId: m.id, changes: { email: m.email, phone: [m.phone ? "set" : null, phone ? "set" : null] } });
+    return row!;
+  },
+});

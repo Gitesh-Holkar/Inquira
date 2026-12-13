@@ -16,7 +16,7 @@ export function Backups({ items, isOwner, storageReady }: { items: BackupView[];
     <div className="grid gap-3">
       <p className="text-sm text-muted">Every night after 1 AM IST Inquira saves all your data (leads, emails, prices, templates, documents) to your own file storage and keeps 14 days. Download one now and then and keep it somewhere else, for example Google Drive. Keys and passwords are never in a backup.</p>
       {!storageReady ? (
-        <p role="alert" className="rounded-md bg-warning-soft p-2 text-sm text-warning">File storage is not set up, so no backup can be made. In the cloud, add <strong>SUPABASE_SERVICE_ROLE_KEY</strong> in Vercel → Settings → Environment Variables and redeploy (docs/SETUP.md section 2).</p>
+        <p role="alert" className="rounded-md bg-warning-soft p-2 text-sm text-warning">File storage is not set up, so no backup can be made. In the cloud, add <strong>SUPABASE_SECRET_KEY</strong> in Vercel → Settings → Environment Variables and redeploy (docs/SETUP.md section 2).</p>
       ) : null}
       {isOwner && storageReady ? (
         <div><Button disabled={pending} onClick={() => start(async () => {

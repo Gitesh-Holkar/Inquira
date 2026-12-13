@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { recordWhatsAppSent } from "@/modules/outbound/service";
 import { requireSession } from "@/lib/auth";
 import { runAction } from "@/lib/actions";
-import { addLeadNote, deleteLeads, markLeadsNotReplied, markLeadsReplied, removeLeadNote, createManualLead, deleteLead, updateLead, updateLeadStatus } from "@/modules/leads/service";
+import { addLeadNote, deleteLeads, markLeadsNotReplied, markLeadsReplied, removeLeadNote, createManualLead, deleteLead, updateLead, updateLeadOutcome, updateLeadStatus } from "@/modules/leads/service";
 import { createQuoteDraft, whatsappForLead } from "@/modules/quotes/service";
 import type { LeadStatus } from "@/modules/leads/types";
 import type { DocumentType } from "@/modules/documents/types";
@@ -101,5 +101,26 @@ export async function whatsappSentAction(leadId: string, text: string) {
   const r = await runAction(() => recordWhatsAppSent(s.ctx, { leadId, text }));
   revalidatePath("/leads", "layout");
   revalidatePath("/outbox");
+  return r.ok ? { ok: true as const } : r;
+}
+
+/**
+ * Lead page and Calls tab → Outcome: who handled it, converted, the order and a remark. The form sends text; empty
+ * numbers are "not known". A number that is not a number is refused here with the field named.
+ */
+export async function updateOutcomeAction(input: { leadId: string; handledBy: string; remark: string; converted: "yes" | "no" | "open"; orderVolumeKg: string; orderRatePerKg: string }) {
+  const s = await requireSession("leads.edit");
+  const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(/,/g, "").trim()));
+  const volume = num(input.orderVolumeKg);
+  const rate = num(input.orderRatePerKg);
+  const bad: Record<string, string[]> = {};
+  if (volume !== null && !Number.isFinite(volume)) bad.orderVolumeKg = ["Enter kilograms as a number, for example 500"];
+  if (rate !== null && !Number.isFinite(rate)) bad.orderRatePerKg = ["Enter ₹ per kg as a number, for example 350"];
+  if (Object.keys(bad).length) return { ok: false as const, error: "Check the highlighted fields", fieldErrors: bad };
+  const r = await runAction(() => updateLeadOutcome(s.ctx, {
+    leadId: input.leadId, handledBy: input.handledBy || null, remark: input.remark, converted: input.converted, orderVolumeKg: volume, orderRatePerKg: rate,
+  }), "Saved");
+  revalidatePath("/leads");
+  revalidatePath(`/leads/${input.leadId}`);
   return r.ok ? { ok: true as const } : r;
 }

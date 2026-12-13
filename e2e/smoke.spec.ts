@@ -559,3 +559,56 @@ test("an Accounts member sees no Settings and cannot open it", async ({ page }) 
   await noHorizontalScroll(page);
 });
 
+
+test("Calls: IndiaMART and TradeIndia calls with who answered; outcome (handled by, converted, order, remark); member work phone", async ({ page }) => {
+  const proj = test.info().project.name;
+  await signIn(page);
+  await page.goto("/leads");
+  await page.getByRole("tab", { name: "Calls", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Calls", exact: true })).toHaveAttribute("aria-selected", "true");
+  // Desktop: a table like the team's sheet; phones: one card per call.
+  const calls = proj === "mobile" ? page.getByRole("list", { name: "Calls" }) : page.getByRole("table", { name: "Calls" });
+  const rowOf = (text: string) => (proj === "mobile" ? calls.getByRole("listitem") : calls.getByRole("row")).filter({ hasText: text }).first();
+  const api = rowOf("Nikhil Joshi");
+  await expect(api).toContainText("Answered · 2 min 14 s"); // IndiaMART's API: how long, on which number
+  await expect(api).toContainText("+91 90000 09901");
+  await expect(api).toContainText("owner"); // answered on the owner's work phone → Handled by
+  await expect(rowOf("+91 90000 01201")).toContainText("Soya Lecithin Powder"); // TradeIndia "Call from …" email
+  await expect(rowOf("+91 90000 01202")).toContainText("Mung Isolate Protein"); // TradeIndia "Phone Inquiry"
+  await expect(rowOf("Meera Nair")).toBeVisible(); // IndiaMART "Enquiry by Phone" email
+  await noHorizontalScroll(page);
+  await shot(page, "17-calls");
+
+  // The team's sheet: handled by, converted, order (value = kg × rate), remark.
+  const dialog = page.getByRole("dialog", { name: /Outcome · Nikhil Joshi/ });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await api.getByRole("button", { name: /Edit outcome/ }).click();
+    await expect(dialog).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.locator("label").filter({ hasText: /^Yes$/ }).click();
+  await dialog.getByLabel("Order volume (kg)").fill("100");
+  await dialog.getByLabel("Rate (₹/kg)").fill("350");
+  await expect(dialog).toContainText("₹35,000.00");
+  await dialog.getByLabel("Remark").fill(`Interested in 100 kg, quoted 350/kg (${proj})`);
+  await shot(page, "17b-call-outcome");
+  await dialog.getByRole("button", { name: "Save outcome" }).click();
+  await expect(page.getByText("Outcome saved")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(api).toContainText("₹35,000.00");
+  await expect(api).toContainText("Yes");
+  await expect(api).toContainText(`quoted 350/kg (${proj})`);
+
+  // The lead page shows the same outcome, and the call.
+  await api.getByRole("link", { name: "Nikhil Joshi" }).click();
+  await expect(page.getByRole("heading", { name: "Outcome" })).toBeVisible();
+  await expect(page.getByText("Answered · 2 min 14 s")).toBeVisible();
+  await expect(page.getByText("100 kg × ₹350.00/kg = ₹35,000.00")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Status" })).toHaveValue("won"); // converted = Won
+
+  // Settings → Members: the work phone that named who answered.
+  await page.goto("/settings?tab=members");
+  await expect(page.getByRole("list", { name: "Members" }).getByRole("listitem").filter({ hasText: "owner@example.com" })).toContainText("+91 90000 09901");
+  await page.getByRole("button", { name: "Work phone of owner@example.com" }).click();
+  await expect(page.getByRole("dialog", { name: "Work phone of owner@example.com" }).getByLabel("Mobile number")).toHaveValue("+91 90000 09901");
+  await noHorizontalScroll(page);
+});

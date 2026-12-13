@@ -46,6 +46,8 @@ describe("email fixtures (anonymised, from docs/EMAIL_FORMATS.md)", () => {
       if ("international" in exp) expect(r.parsed.international).toBe(exp.international);
       if ("message_contains" in exp) expect(fields.message).toContain(exp.message_contains);
       if ("extras" in exp) expect(r.parsed.extras).toMatchObject(exp.extras as Record<string, string>);
+      // A phone call (the Calls tab); written enquiries must not be marked as calls.
+      expect(!!r.parsed.call).toBe(exp.call === true);
     });
   }
 

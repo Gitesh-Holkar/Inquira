@@ -4,6 +4,15 @@ What a user or an operator would notice, newest first. Internal refactors are no
 
 ## Unreleased
 
+### 13 Dec 2026 — Calls tab, the team's sheet on every lead, Supabase's new keys
+- **Leads → Calls**: every phone call from IndiaMART and TradeIndia, newest first, replied or not. From IndiaMART's API it shows how long the call lasted (or **Missed call**) and which of your numbers took it.
+- **TradeIndia call emails are now leads**: "Inquiry through tradeindia.com mobile website. Call from +91…" and "Check Inquiry for … from Phone Inquiry" used to wait in Review (no buyer details Inquira could read). They now become leads with the caller's number. "Phone Inquiry" is no longer shown as the buyer's name. The ones already waiting in Review are read again by themselves within 10 minutes and move to Leads → Calls (no automatic reply is prepared for old calls).
+- **Your sheet's columns on every lead** (Calls tab and the lead page's new **Outcome** card): **Handled by**, **Remark**, **Converted?** (Yes sets the status to Won, No to Lost), **order volume (kg)** and **rate (₹/kg)**, with the **total value** worked out. Category comes from the matched product.
+- **Who answered a call**: Settings → Members → **Phone** for each person. When IndiaMART says a call was answered on that number, the call shows that person as Handled by.
+- Calls show a **Call** badge in the other tabs too.
+- **Supabase's new API keys**: Inquira reads `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`, and the old anon and service_role keys only until those are set. Owners see a yellow note while an old key is in use (Supabase retires them in early 2027; steps in `docs/SETUP.md` §2a).
+- Database: migration 0018.
+
 ### 28 Nov 2026 — IndiaMART works with the Push key alone
 - **Settings → IndiaMART** now starts with **Step 1 · Push**: create the push address, paste it in IndiaMART's Push API page (Other, "Inquira"), confirm the OTP and press Test. The **Push key** IndiaMART gives you is not needed by Inquira; the card says so.
 - IndiaMART now shows **Connected** after the first pushed lead, without any Pull key (before, it stayed "Not connected" and the top bar kept warning). While the address waits for its first lead, the bar says "waiting for the first lead".

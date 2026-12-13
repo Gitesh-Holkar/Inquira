@@ -31,7 +31,7 @@ Agents never call these live accounts (`AGENTS.md` rule 13). Everything is devel
 
 | | |
 | --- | --- |
-| **Purpose** | Pull enquiries from TradeIndia's "My Inquiry API". TradeIndia also hosts the company website, so website enquiries arrive here too (GOAL G-SRC-3). |
+| **Purpose** | Pull enquiries from TradeIndia's "My Inquiry API". TradeIndia also hosts the company website, so website enquiries arrive here too (GOAL G-SRC-3). Calls (ADR-036): TradeIndia documents no call type; a row from sender "Phone Inquiry", with "Call Back Immediately at +91…" or an inquiry type naming a call is taken as a call (as in its emails; Q-019). |
 | **Code** | `src/modules/sources/tradeindia/client.ts`, `normalize.ts`, `service.ts`. |
 | **Endpoint** | `GET https://www.tradeindia.com/utils/my_inquiry.html` with `userid`, `profile_id`, `key`, `from_date`, `to_date` (`YYYY-MM-DD`), `limit`, `page_no`. |
 | **Auth** | User ID, profile ID and key from the seller account, stored encrypted. |
@@ -69,7 +69,7 @@ Details of what was probed and what is assumed: [`docs/TRADEINDIA_API.md`](TRADE
 | --- | --- |
 | **Purpose** | Cloud mode's database (Postgres), sign-in (Auth), scheduler (`pg_cron` plus `pg_net`) and file storage (the private bucket `documents`). |
 | **Code** | `src/db/client.ts` (database), `src/lib/supabase/server.ts` and `src/lib/auth.ts` (sign-in), `src/proxy.ts` (session refresh), `scripts/db-remote-apply.ts` and `scripts/db-remote-seed.ts` (Management API). |
-| **Auth** | `DATABASE_URL` (transaction pooler, port 6543), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server only: the seed, Settings → Members to create sign-in accounts through the Auth admin API, and document and backup files in Storage; never sent to a browser). `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF` are only for the HTTPS migration scripts. |
+| **Auth** | `DATABASE_URL` (transaction pooler, port 6543), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`, sign-in), `SUPABASE_SECRET_KEY` (`sb_secret_…`, server only: the seed, Settings → Members to create sign-in accounts through the Auth admin API, and document and backup files in Storage; never sent to a browser; sent on the `apikey` header only). The legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are read only while the new names are empty (`supabaseKeys` in `src/lib/env.ts`); Supabase retires them in early 2027 (`docs/SETUP.md` §2a). `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF` are only for the HTTPS migration scripts. |
 | **Limits** | The built-in mailer sends only a few emails an hour, which matters for password-reset links. The free tier pauses inactive projects. |
 | **Errors** | Sign-in failures are explained on the sign-in page (`docs/SETUP.md` section 4). |
 | **Status** | In use: migrations 0000 to 0004 applied (0003 and 0004 on 17 Nov 2026) and the first company seeded. Agent sessions reach the Management API with a token the owner saved as a network secret for `api.supabase.com` (Database read and write, this project only); run the scripts with `NODE_USE_ENV_PROXY=1 SUPABASE_ACCESS_TOKEN=proxy-injected` (`docs/SETUP.md` section 11). |

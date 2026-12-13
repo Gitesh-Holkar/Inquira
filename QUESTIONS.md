@@ -150,7 +150,8 @@ Each item lists the question, what I assumed so the build could continue, and wh
   2. Pull times are written `18-Nov-202609:30:00` (the page's examples; its text says `DD-MM-YYYY`).
   3. The push address is protected only by the random secret at its end (IndiaMART documents no signature; a "Unique CRM PUSH Key" appears only in a screenshot caption). The owner received a Push key (28 Nov 2026); Inquira does not use it, because IndiaMART's documented push carries no key. If IndiaMART's Test or a real lead arrives in a shape Inquira cannot read, the IndiaMART card says so.
   4. The first load reads 30 days, not the full 365, so months-old leads do not appear as new. Say if you want more.
-- **Please:** after connecting, open one IndiaMART lead in Inquira and compare it with the same lead in IndiaMART's Lead Manager.
+  5. Calls (13 Dec 2026, ADR-036): IndiaMART's `RECEIVER_MOBILE` is the company's number that took the call, and `CALL_DURATION` 0 means missed. TradeIndia's API is assumed to mark a call the way its emails do (sender "Phone Inquiry", "Call Back Immediately", or an inquiry type naming a call); TradeIndia does not document it.
+- **Please:** after connecting, open one IndiaMART lead in Inquira and compare it with the same lead in IndiaMART's Lead Manager. For calls: check one IndiaMART call under Leads → Calls (duration, number, Handled by) and, once TradeIndia's API is connected, that a TradeIndia call shows there too.
 
 ## Q-020 — AI tiers: key, model and limits (18 Nov 2026)
 - **Needed:** a Gemini API key from Google AI Studio for Basic AI (free tier is fine; Basic never receives personal data). Optional: a Claude API key for Advanced AI.

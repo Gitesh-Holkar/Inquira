@@ -8,12 +8,13 @@ import { audit, emit } from "@/modules/core/audit";
 import { defineService } from "@/modules/core/service-kit";
 import { actorString, type Ctx } from "@/modules/core/types";
 import { resolveContactInternal, cleanEmail } from "@/modules/contacts/service";
-import { matchProduct, moqByProductInternal, productMatcherCatalog, productNameById } from "@/modules/catalog/service";
+import { matchProduct, moqByProductInternal, productCategoriesInternal, productMatcherCatalog, productNameById } from "@/modules/catalog/service";
+import { isMemberInternal, memberByPhoneInternal, memberNamesInternal } from "@/modules/core/members";
 import { enqueueJobInternal, getOrgSettingsInternal } from "@/modules/core/service";
 import { cancelPendingMessagesInternal, isInquiraSentInternal, leadHasPendingMessagesInternal } from "@/modules/outbound/cancel";
 import { markAiCorrectedInternal } from "@/modules/ai/corrections";
 import { leadNotes, leads, leadStatusChanges } from "./schema";
-import { LEAD_INTENTS, LEAD_STATUSES, listLeadsInput, type LeadFilledBy, type LeadIntent, type NormalizedLead } from "./types";
+import { convertedOf, LEAD_INTENTS, LEAD_STATUSES, listLeadsInput, orderValue, type LeadFilledBy, type LeadIntent, type LeadStatus, type NormalizedLead } from "./types";
 import { belowMoq, intentByRules, mentionsWeight, quantityToKg, scoreLead } from "./understanding";
 
 export { quantityToKg } from "./understanding";
@@ -107,6 +108,7 @@ export async function upsertLeadInternal(tx: Tx, ctx: Ctx, input: NormalizedLead
   const open = openFields({ productId: product?.id ?? null, productText: input.productText ?? null, message: input.message ?? null, intent: intent?.intent ?? null, quantityKg, quantityText: input.quantityText ?? null });
   const moq = product ? (await moqByProductInternal(tx, ctx.orgId, [product.id])).get(product.id) ?? null : null;
   const scored = scoreLead({ productId: product?.id ?? null, quantityKg, phone, email, companyName: input.companyName?.trim() || null, intent: intent?.intent ?? null }, moq);
+  const call = await callFieldsInternal(tx, ctx.orgId, input);
   const [row] = await tx
     .insert(leads)
     .values({
@@ -140,6 +142,7 @@ export async function upsertLeadInternal(tx: Tx, ctx: Ctx, input: NormalizedLead
       lastBuyerMessageAt: input.receivedAt,
       gmailThreadId: input.gmailThreadId ?? null,
       gmailMessageId: input.gmailMessageId ?? null,
+      ...call,
       createdBy: actorString(ctx.actor),
     })
     .returning();
@@ -182,6 +185,14 @@ async function fillMissing(tx: Tx, ctx: Ctx, lead: Lead, input: NormalizedLead &
   for (const [k, v] of pairs) {
     if (!lead[k] && v) (patch as Record<string, unknown>)[k] = typeof v === "string" ? v.trim() : v;
   }
+  if (input.isCall) {
+    // A call arriving as a second copy (the API after its email, or the reverse) keeps every call detail.
+    const call = await callFieldsInternal(tx, ctx.orgId, input);
+    if (!lead.isCall) patch.isCall = true;
+    if (lead.callDurationSeconds === null && call.callDurationSeconds !== null) patch.callDurationSeconds = call.callDurationSeconds;
+    if (!lead.callReceiverPhone && call.callReceiverPhone) patch.callReceiverPhone = call.callReceiverPhone;
+    if (!lead.handledBy && call.handledBy) patch.handledBy = call.handledBy;
+  }
   const sameAsPrimary = altRef && altRef.ref === lead.sourceRef && altRef.source === lead.channel;
   if (altRef && !sameAsPrimary && !lead.alternateRefs.some((r) => r.ref === altRef.ref && r.source === altRef.source)) {
     patch.alternateRefs = [...lead.alternateRefs, altRef];
@@ -192,6 +203,95 @@ async function fillMissing(tx: Tx, ctx: Ctx, lead: Lead, input: NormalizedLead &
     await rescoreLeadInternal(tx, ctx.orgId, lead.id);
   }
 }
+
+// ---------- calls and outcome (the Calls tab; owner's request of 13 Dec 2026, ADR-036) ----------
+
+/**
+ * The call columns of a new or merged lead. "Handled by" comes from the number that took the call, when it is a
+ * member's work phone (Settings → Members) and the call was answered; a missed call (0 seconds) was handled by nobody.
+ */
+export async function callFieldsInternal(tx: Tx, orgId: string, input: Pick<NormalizedLead, "isCall" | "callDurationSeconds" | "callReceiverPhone">) {
+  if (!input.isCall) return { isCall: false, callDurationSeconds: null, callReceiverPhone: null, handledBy: null };
+  const receiver = toE164(input.callReceiverPhone);
+  const seconds = typeof input.callDurationSeconds === "number" && Number.isFinite(input.callDurationSeconds) && input.callDurationSeconds >= 0 ? Math.round(input.callDurationSeconds) : null;
+  const handledBy = receiver && seconds !== 0 ? await memberByPhoneInternal(tx, orgId, receiver) : null;
+  return { isCall: true, callDurationSeconds: seconds, callReceiverPhone: receiver, handledBy };
+}
+
+/** What the list and the lead page show besides the lead itself: who handled it, the product's category, converted, order value. */
+async function outcomeLabelsInternal(tx: Tx, orgId: string, productIds: string[]) {
+  const names = await memberNamesInternal(tx, orgId);
+  const products = await productCategoriesInternal(tx, orgId, productIds);
+  return (l: Lead) => ({
+    handledByName: l.handledBy ? names.get(l.handledBy) ?? "Former member" : null,
+    productCategory: l.productId ? products.get(l.productId)?.category ?? null : null,
+    converted: convertedOf(l.status),
+    orderValue: orderValue(l.orderVolumeKg, l.orderRatePerKg),
+  });
+}
+
+/** Changes a lead's status with its history row, audit and event (Status card, Outcome, quotes). */
+async function changeStatusInternal(tx: Tx, ctx: Ctx, lead: Lead, status: LeadStatus, reason: string | null) {
+  const [updated] = await tx.update(leads).set({ status, lastActivityAt: new Date() }).where(and(eq(leads.id, lead.id), eq(leads.orgId, ctx.orgId))).returning();
+  await tx.insert(leadStatusChanges).values({ orgId: ctx.orgId, leadId: lead.id, fromStatus: lead.status, toStatus: status, reason, createdBy: actorString(ctx.actor) });
+  await audit(tx, ctx, { action: "lead.status", entityType: "lead", entityId: lead.id, changes: { status: [lead.status, status], reason } });
+  await emit(tx, ctx, { type: "lead.status_changed", entityType: "lead", entityId: lead.id, payload: { from: lead.status, to: status } });
+  return updated!;
+}
+
+const money = (max: number) => z.number().positive().max(max).multipleOf(0.001).nullable();
+
+/**
+ * The team's sheet on a lead: who handled it, a remark, converted or not, and what was ordered (kg and ₹/kg; the
+ * value is their product). "Converted?" moves the status (yes → Won, no → Lost, not yet → back from Won or Lost to
+ * Contacted), so it needs "change status" too when it changes anything.
+ */
+export const updateLeadOutcome = defineService({
+  name: "leads.updateOutcome",
+  input: z.object({
+    leadId: z.string().uuid(),
+    handledBy: z.string().uuid().nullable(),
+    remark: z.string().trim().max(1000).transform((s) => s || null).nullable(),
+    converted: z.enum(["yes", "no", "open"]),
+    orderVolumeKg: money(1_000_000_000),
+    orderRatePerKg: z.number().positive().max(10_000_000).multipleOf(0.01).nullable(),
+  }),
+  permission: "leads.edit",
+  handler: async (ctx, input, tx) => {
+    let lead = await getLeadInternal(tx, ctx.orgId, input.leadId);
+    if (!lead) throw notFound("Lead");
+    if (input.handledBy && input.handledBy !== lead.handledBy && !(await isMemberInternal(tx, ctx.orgId, input.handledBy))) {
+      throw new AppError("VALIDATION", "Choose someone from your team.", { fieldErrors: { handledBy: ["Choose someone from your team."] } });
+    }
+    const patch = {
+      handledBy: input.handledBy, remark: input.remark ?? null,
+      orderVolumeKg: input.orderVolumeKg === null ? null : String(input.orderVolumeKg),
+      orderRatePerKg: input.orderRatePerKg === null ? null : String(input.orderRatePerKg),
+    };
+    const same = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Number(a) === Number(b));
+    const changed = {
+      handledBy: lead.handledBy !== patch.handledBy, remark: (lead.remark ?? null) !== patch.remark,
+      orderVolumeKg: !same(lead.orderVolumeKg, patch.orderVolumeKg), orderRatePerKg: !same(lead.orderRatePerKg, patch.orderRatePerKg),
+    };
+    if (Object.values(changed).some(Boolean)) {
+      const [updated] = await tx.update(leads).set({ ...patch, lastActivityAt: new Date() }).where(and(eq(leads.id, lead.id), eq(leads.orgId, ctx.orgId))).returning();
+      lead = updated!;
+      await audit(tx, ctx, { action: "lead.outcome", entityType: "lead", entityId: lead.id, changes: {
+        ...(changed.handledBy ? { handledBy: patch.handledBy } : {}), ...(changed.remark ? { remark: patch.remark ? "set" : null } : {}),
+        ...(changed.orderVolumeKg ? { orderVolumeKg: patch.orderVolumeKg } : {}), ...(changed.orderRatePerKg ? { orderRatePerKg: patch.orderRatePerKg } : {}),
+      } });
+    }
+    const current = lead.status;
+    const target: LeadStatus = input.converted === "yes" ? "won"
+      : input.converted === "no" ? (current === "lost" || current === "not_relevant" ? current : "lost")
+      : convertedOf(current) === "open" ? current : "contacted";
+    if (target !== current) {
+      if (!can(ctx, "leads.update_status")) throw forbidden("Changing whether a lead converted needs permission to change its status.");
+      lead = await changeStatusInternal(tx, ctx, lead, target, input.converted === "yes" ? "Converted" : input.converted === "no" ? "Not converted" : "Not converted yet");
+    }
+    return { lead };
+  },
+});
 
 // ---------- replied or not (the Leads tabs; owner's request of 28 Nov 2026) ----------
 
@@ -350,6 +450,7 @@ function listWhere(orgId: string, input: z.output<typeof listLeadsInput>): SQL |
   if (input.productId) conds.push(eq(leads.productId, input.productId));
   if (input.intent) conds.push(eq(leads.intent, input.intent));
   if (input.minScore !== undefined) conds.push(gte(leads.score, input.minScore));
+  if (input.calls) conds.push(eq(leads.isCall, true));
   if (input.replied === "yes") conds.push(REPLIED);
   if (input.replied === "no") conds.push(not(REPLIED));
   if (input.needsDetails) {
@@ -386,8 +487,10 @@ export const listLeads = defineService({
       .orderBy(...(input.sort === "score" ? [desc(leads.score), desc(leads.receivedAt)] : [desc(leads.receivedAt)]))
       .limit(input.pageSize)
       .offset((input.page - 1) * input.pageSize);
-    const moq = await moqByProductInternal(tx, ctx.orgId, [...new Set(items.map((l) => l.productId).filter((id): id is string => !!id))]);
-    return { items: items.map((l) => withMoq(l, moq)), total, page: input.page, pageSize: input.pageSize };
+    const productIds = [...new Set(items.map((l) => l.productId).filter((id): id is string => !!id))];
+    const moq = await moqByProductInternal(tx, ctx.orgId, productIds);
+    const extra = await outcomeLabelsInternal(tx, ctx.orgId, productIds);
+    return { items: items.map((l) => ({ ...withMoq(l, moq), ...extra(l) })), total, page: input.page, pageSize: input.pageSize };
   },
 });
 
@@ -412,7 +515,8 @@ export const getLead = defineService({
     const notes = await tx.select().from(leadNotes).where(and(eq(leadNotes.leadId, lead.id), eq(leadNotes.orgId, ctx.orgId), isNull(leadNotes.deletedAt))).orderBy(desc(leadNotes.createdAt));
     const statusChanges = await tx.select().from(leadStatusChanges).where(and(eq(leadStatusChanges.leadId, lead.id), eq(leadStatusChanges.orgId, ctx.orgId))).orderBy(desc(leadStatusChanges.createdAt));
     const moq = await moqByProductInternal(tx, ctx.orgId, lead.productId ? [lead.productId] : []);
-    return { lead: withMoq(lead, moq), notes, statusChanges };
+    const extra = await outcomeLabelsInternal(tx, ctx.orgId, lead.productId ? [lead.productId] : []);
+    return { lead: { ...withMoq(lead, moq), ...extra(lead) }, notes, statusChanges };
   },
 });
 
@@ -424,11 +528,7 @@ export const updateLeadStatus = defineService({
     const lead = await getLeadInternal(tx, ctx.orgId, input.leadId);
     if (!lead) throw notFound("Lead");
     if (lead.status === input.status) return { lead, changed: false };
-    const [updated] = await tx.update(leads).set({ status: input.status, lastActivityAt: new Date() }).where(and(eq(leads.id, lead.id), eq(leads.orgId, ctx.orgId))).returning();
-    await tx.insert(leadStatusChanges).values({ orgId: ctx.orgId, leadId: lead.id, fromStatus: lead.status, toStatus: input.status, reason: input.reason ?? null, createdBy: actorString(ctx.actor) });
-    await audit(tx, ctx, { action: "lead.status", entityType: "lead", entityId: lead.id, changes: { status: [lead.status, input.status], reason: input.reason ?? null } });
-    await emit(tx, ctx, { type: "lead.status_changed", entityType: "lead", entityId: lead.id, payload: { from: lead.status, to: input.status } });
-    return { lead: updated!, changed: true };
+    return { lead: await changeStatusInternal(tx, ctx, lead, input.status, input.reason ?? null), changed: true };
   },
 });
 

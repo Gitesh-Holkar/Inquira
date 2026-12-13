@@ -18,7 +18,7 @@ Postgres with Drizzle ORM. Every table is in the private schema **`app`** (see [
 | --- | --- | --- |
 | `organizations` (soft delete) | One row per company | `name`, `slug` |
 | `org_settings` | Per-company settings, one row | `features` (json; reserved, nothing reads it yet), `quote_validity_days`, `timezone`, `home_country`, `default_price_basis`, `payment_terms` (printed on quotations; empty until entered), `price_list_map` (json: how the company's price list maps onto its catalogue, see `priceListMapSchema`), `sample_policy` (json: free sample size, details a buyer must send, note; see `samplePolicySchema`; empty until entered), `outbound` (json: mode, pause switch, send window, caps, follow-up days, daily summary; see `outboundSettingsSchema`; empty = safe defaults), `remove_replied_after_days` (default 7; empty = keep replied leads) |
-| `memberships` (soft delete) | Who belongs to which company, with a role. Managed on Settings → Members; a removed member's row stays, marked deleted | `user_id`, `role` (`owner`, `admin`, `sales`, `qa`, `accounts`, `viewer`), `granted` and `revoked` (text arrays: custom access on top of the role), `email`, `display_name`; unique `(org_id, user_id)` |
+| `memberships` (soft delete) | Who belongs to which company, with a role. Managed on Settings → Members; a removed member's row stays, marked deleted | `user_id`, `role` (`owner`, `admin`, `sales`, `qa`, `accounts`, `viewer`), `granted` and `revoked` (text arrays: custom access on top of the role), `email`, `display_name`, `phone` (work phone, E.164: an answered IndiaMART call on this number fills the lead's `handled_by`); unique `(org_id, user_id)` |
 | `audit_logs` | **Append-only.** One row per write | `actor`, `action`, `entity_type`, `entity_id`, `changes` (json) |
 | `events` | Domain event outbox | `type`, `entity_type`, `entity_id`, `payload`, `processed_at` |
 | `jobs` | Background work queue | `type`, `payload`, `status`, `run_after`, `attempts`, `max_attempts`, `locked_at`, `dedupe_key`; unique `(org_id, dedupe_key)` |
@@ -31,11 +31,11 @@ Postgres with Drizzle ORM. Every table is in the private schema **`app`** (see [
 | Table | Purpose | Notable columns |
 | --- | --- | --- |
 | `contacts` (soft delete) | A buyer, matched by email then phone | `name`, `email`, `phone` (E.164), `company_name`, `city`, `state`, `country` |
-| `leads` (soft delete) | One enquiry | `contact_id`, `source` (`tradeindia`, `indiamart`, `gmail`, `manual`), `source_ref`, `channel`, `status`, `is_international`, buyer fields, `product_text`, `product_id`, `quantity_text`, `quantity_kg`, `intent` (`new_enquiry`, `document_request`, `sample_request`, `price_negotiation`, `order`, `complaint`, `not_buyer`, `other`; empty = not settled), `filled_by` (json: who filled product, intent and quantity: `alias`, `rule:…`, `ai:basic`, `ai:advanced`, `mcp:…`, `human:…`), `understood_at` (when rules and AI finished; empty = waiting for the AI job), `score` (0–100), `score_reasons` (json list of points and reasons), `scored_at`, `outreach_planned_at` (when the outbound pipeline decided what to send), `message`, `raw_payload`, `received_at`, `last_activity_at`, `gmail_thread_id`, `gmail_message_id`, `alternate_refs`; unique `(org_id, source, source_ref)`. Reply state: `replied_at` (last reply that went out: email, WhatsApp, a person's Gmail reply, or Mark as replied), `last_buyer_message_at`, `outbox_pending` (something waits or failed in the Outbox), `deleted_reason` (`manual`, or `replied` when removed automatically after the reply; a buyer message restores those). Index `(org_id, replied_at)` |
+| `leads` (soft delete) | One enquiry | `contact_id`, `source` (`tradeindia`, `indiamart`, `gmail`, `manual`), `source_ref`, `channel`, `status`, `is_international`, buyer fields, `product_text`, `product_id`, `quantity_text`, `quantity_kg`, `intent` (`new_enquiry`, `document_request`, `sample_request`, `price_negotiation`, `order`, `complaint`, `not_buyer`, `other`; empty = not settled), `filled_by` (json: who filled product, intent and quantity: `alias`, `rule:…`, `ai:basic`, `ai:advanced`, `mcp:…`, `human:…`), `understood_at` (when rules and AI finished; empty = waiting for the AI job), `score` (0–100), `score_reasons` (json list of points and reasons), `scored_at`, `outreach_planned_at` (when the outbound pipeline decided what to send), `message`, `raw_payload`, `received_at`, `last_activity_at`, `gmail_thread_id`, `gmail_message_id`, `alternate_refs`; unique `(org_id, source, source_ref)`. Reply state: `replied_at` (last reply that went out: email, WhatsApp, a person's Gmail reply, or Mark as replied), `last_buyer_message_at`, `outbox_pending` (something waits or failed in the Outbox), `deleted_reason` (`manual`, or `replied` when removed automatically after the reply; a buyer message restores those). Index `(org_id, replied_at)`. Calls and the team's sheet (ADR-036): `is_call`, `call_duration_seconds` (IndiaMART API only; 0 = missed), `call_receiver_phone` (the company's number that took the call, IndiaMART API only), `handled_by` (a member's user id; a record, not an assignment), `remark`, `order_volume_kg`, `order_rate_per_kg` (the value is their product, computed); index `(org_id, is_call, received_at)` |
 | `lead_notes` (soft delete) | Notes on a lead | `lead_id`, `body` |
 | `lead_status_changes` | **Append-only** status history | `lead_id`, `from_status`, `to_status`, `reason` |
 
-`leads.assigned_to` exists but nothing reads or writes it yet; it is reserved for assigning leads to teammates (GOAL G-PLT-2).
+`leads.assigned_to` exists but nothing reads or writes it: assigning leads is not wanted (owner, 28 Nov 2026). `handled_by` records who dealt with a lead instead (ADR-036).
 
 ### Email (`email/schema.ts`)
 
@@ -154,7 +154,7 @@ Append-only triggers reject UPDATE and DELETE on `price_entries`, `audit_logs` a
 
 ## Indexes
 
-Every list the app shows has an index on its filter: leads by `(org_id, status, received_at)`, `(org_id, received_at)`, phone, email, thread and `(org_id, understood_at)` (the AI job's queue), `(org_id, score, received_at)` (best-score sort); emails by `(org_id, classification, received_at)`, thread and received time; price entries by `(grade_id, valid_from, created_at)`; jobs by `(status, run_after)`; audit rows by entity and by time. Unique indexes are listed with their tables above.
+Every list the app shows has an index on its filter: leads by `(org_id, status, received_at)`, `(org_id, received_at)`, phone, email, thread and `(org_id, understood_at)` (the AI job's queue), `(org_id, score, received_at)` (best-score sort), `(org_id, is_call, received_at)` (the Calls tab); emails by `(org_id, classification, received_at)`, thread and received time; price entries by `(grade_id, valid_from, created_at)`; jobs by `(status, run_after)`; audit rows by entity and by time. Unique indexes are listed with their tables above.
 
 ## Migrations (`drizzle/`)
 
@@ -162,7 +162,7 @@ Every list the app shows has an index on its filter: leads by `(org_id, status, 
 | --- | --- |
 | `0000_init.sql` | Schema `app`, enums, all 26 tables, foreign keys, indexes |
 | `0001_rls_policies.sql` | Grants, RLS on every table, policies, `updated_at` and append-only triggers |
-| `0002_storage_bucket.sql` | Private `documents` storage bucket (Supabase only; a no-op elsewhere). Used by the document library through the service role key (`documents/storage.ts`); no storage policies are needed |
+| `0002_storage_bucket.sql` | Private `documents` storage bucket (Supabase only; a no-op elsewhere). Used by the document library through the secret key (`documents/storage.ts`); no storage policies are needed |
 | `0003_org_payment_terms.sql` | `org_settings.payment_terms` (text, empty by default) |
 | `0004_org_price_list_map.sql` | `org_settings.price_list_map` (json, empty by default) |
 | `0005_documents.sql` | Enum `document_type` and table `documents` |
@@ -177,6 +177,7 @@ Every list the app shows has an index on its filter: leads by `(org_id, status, 
 | `0015_backups_and_summary.sql` | Table `backups`; `outgoing_messages.lead_id` may be empty (the daily summary) |
 | `0016_backups_rls.sql` | Row-level security, grants and the `updated_at` trigger for `backups` |
 | `0017_lead_replied_state.sql` | `leads.replied_at`, `last_buyer_message_at`, `outbox_pending`, `deleted_reason`; `org_settings.remove_replied_after_days`; backfill: existing deletes are `manual`, a lead counts as replied from a sent message, a SENT email in its Gmail thread, or a status moved past New |
+| `0018_call_leads.sql` | `leads.is_call`, `call_duration_seconds`, `call_receiver_phone`, `handled_by`, `remark`, `order_volume_kg`, `order_rate_per_kg` and index `(org_id, is_call, received_at)`; `memberships.phone`; backfill: IndiaMART API type P leads (with their duration and receiving number) and leads from the IndiaMART and TradeIndia call emails become calls; TradeIndia's "Phone Inquiry" placeholder name is cleared and the caller's number taken from the message |
 | `0012_knowledge_base.sql` | `products.hsn_code`, `lead_time`, `payment_terms`, `sample_available`; `price_entries.floor_per_kg_inr`, `ceiling_per_kg_inr`; `org_settings.sample_policy`; `leads.score`, `score_reasons`, `scored_at` and index `(org_id, score, received_at)` |
 
 Rules: generate with `npm run db:generate`; never edit an applied migration; a new table needs base columns, `org_id`, and a migration that enables RLS with policies, plus a case in `tests/rls.test.ts`. Apply with `npm run db:migrate` (TCP) or `npm run db:remote:apply` (HTTPS).

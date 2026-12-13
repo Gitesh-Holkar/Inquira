@@ -38,11 +38,35 @@ function between(s: string, start: RegExp, ends: RegExp[]): string | null {
   return s.slice(from, to).trim();
 }
 
+/**
+ * "Inquiry through tradeindia.com mobile website. Call from +91…": someone called the number on the company's
+ * TradeIndia listing. The email names the caller's number, the day and the product, never the caller.
+ */
+function parseTradeIndiaCall(m: EmailInput, flat: string, raw: string): ParseResult | null {
+  const phone = flat.match(/There was a call from\s*(\+?\d{10,15})/i)?.[1];
+  if (!phone) return null;
+  const product = clean(flat.match(/Product Name\s*:\s*(.+?)\s+Product URL/i)?.[1] ?? flat.match(/Product Name\s*:\s*(.+?)(?:\s+HERE\b|\s*\*{3}|$)/i)?.[1]);
+  const day = flat.match(/There was a call from\s*\+?\d{10,15}\s+on\s+(\d{4}-\d{2}-\d{2})/i)?.[1];
+  return {
+    format: "tradeindia.call",
+    source: "tradeindia",
+    kind: "inquiry",
+    sourceRef: extractRfiId(raw),
+    international: phone.startsWith("+") && !phone.startsWith("+91"),
+    confidence: "medium",
+    fields: { phone, productText: product, message: `Phone call to your TradeIndia listing${day ? ` on ${day}` : ""}${product ? ` about ${product}` : ""}.` },
+    extras: { channel: "call" },
+    call: true,
+  };
+}
+
 export function parseTradeIndia(m: EmailInput): ParseResult | null {
   if (!isTradeIndia(m)) return null;
   const raw = `${m.text ?? ""}\n${m.html ?? ""}`;
   const text = bestText(m);
   const flat = text.replace(/\s+/g, " ");
+  const call = parseTradeIndiaCall(m, flat, raw);
+  if (call) return call;
   if (!/Sender Name:|Buyer Details:|Details of the sender/i.test(flat)) return null;
 
   const senderName = clean(between(flat, /Sender Name:\s*/i, [/\*\s*Product Details:/i, /Product Details:/i]));
@@ -70,6 +94,11 @@ export function parseTradeIndia(m: EmailInput): ParseResult | null {
   if (contactName && /^New Buyer$/i.test(contactName)) contactName = null;
   if (!phone) phone = clean(requirement.match(/Mobile:\s*(\+?\d{8,15})/i)?.[1]);
   if (!country) country = clean(requirement.match(/Country:\s*([A-Za-z ]{2,30}?)(?:\s+Need more help|\s*$)/i)?.[1]);
+  // "Phone Inquiry": the buyer called and asked for a call back; the number is only in the requirement text.
+  const callBack = clean(requirement.match(/Call Back Immediately at\s*(\+?\d{10,15})/i)?.[1]);
+  const isCall = /^Phone Inquiry$/i.test(senderName ?? "") || !!callBack;
+  if (contactName && /^Phone Inquiry$/i.test(contactName)) contactName = null;
+  if (!phone && callBack) phone = callBack;
 
   // Multi-value fields ("a@x.com b@y.com", "+91.. +91..") → first value.
   email = email?.split(/\s+/).find((e) => e.includes("@")) ?? null;
@@ -87,6 +116,7 @@ export function parseTradeIndia(m: EmailInput): ParseResult | null {
     .replace(/Thank you,\s*.*$/i, "")
     .trim();
   if (!message) message = requirement.match(/inquiry for (.+?) from:/i)?.[1] ?? "";
+  if (isCall) message = `Phone inquiry through TradeIndia: the buyer asked for a call back${productDetails ? ` about ${productDetails}` : ""}.`;
 
   const rfi = extractRfiId(raw);
   const subjectProduct = m.subject.match(/^(.+?) Inquiry from /i)?.[1] ?? m.subject.match(/^Looking for suppliers of (.+)$/i)?.[1] ?? null;
@@ -105,6 +135,7 @@ export function parseTradeIndia(m: EmailInput): ParseResult | null {
       productText: clean(product), quantityText: clean(requirement.match(/Quantity\s*[:-]\s*([\d.,]+\s*[A-Za-z]+)/i)?.[1]),
       message: clean(message),
     },
-    extras: { channel: /TI Whatsapp/i.test(m.subject) ? "whatsapp" : /^Looking for suppliers of/i.test(m.subject) ? "rfi" : /^Inquiry from \+?\d+/i.test(m.subject) ? "website" : "product_page" },
+    extras: { channel: isCall ? "call" : /TI Whatsapp/i.test(m.subject) ? "whatsapp" : /^Looking for suppliers of/i.test(m.subject) ? "rfi" : /^Inquiry from \+?\d+/i.test(m.subject) ? "website" : "product_page" },
+    ...(isCall ? { call: true } : {}),
   };
 }

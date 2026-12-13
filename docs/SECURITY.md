@@ -42,7 +42,7 @@ From 2 Oct to 16 Nov 2026 sign-in was switched off for testing. `docs/RUNBOOK.md
   - Losing it means stored Gmail/TradeIndia credentials can't be decrypted; you re-enter them in Settings.
   - Rotating it: set a new key, then re-save the credentials. `key_version` is ready for rotation with multiple keys.
 - **AI keys** (Settings → AI) are stored the same way as the TradeIndia key and are never sent back to the browser; error text from a provider is scrubbed of the key before it is saved.
-- **`SUPABASE_SERVICE_ROLE_KEY`:** used on the server for file storage (documents and backups in the private bucket), for member invitations through Supabase Auth, and by the seed script. It is never sent to the browser. The app's database connection uses `DATABASE_URL`.
+- **`SUPABASE_SECRET_KEY`** (`sb_secret_…`; the legacy `SUPABASE_SERVICE_ROLE_KEY` until it is set): used on the server for file storage (documents and backups in the private bucket), for member invitations through Supabase Auth, and by the seed script. It is never sent to the browser (Supabase also refuses it from one) and goes on the `apikey` header only. The app's database connection uses `DATABASE_URL`.
 - **Revocation:**
   - Revoke MCP tokens in Settings → Claude / MCP.
   - To revoke Gmail access: Settings → Gmail → Disconnect (which also calls Google's revoke endpoint), or https://myaccount.google.com/permissions.

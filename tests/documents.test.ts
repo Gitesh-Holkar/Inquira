@@ -182,9 +182,10 @@ describe("file storage adapters", () => {
       if (method === "DELETE" && url.endsWith("/storage/v1/object/documents")) { files.clear(); return new Response("[]", { status: 200 }); }
       throw new Error(`unexpected ${method} ${url}`);
     }) as typeof fetch;
-    const s = supabaseStore({ url: "https://proj.supabase.example/", serviceKey: "svc" }, f);
+    const s = supabaseStore({ url: "https://proj.supabase.example/", serviceKey: "sb_secret_svc" }, f);
     await s.put(key, pdf("hello"), "application/pdf");
-    expect(calls[0]).toMatchObject({ url: `https://proj.supabase.example/storage/v1/object/documents/${key}`, method: "POST", headers: { Authorization: "Bearer svc", "x-upsert": "false" } });
+    expect(calls[0]).toMatchObject({ url: `https://proj.supabase.example/storage/v1/object/documents/${key}`, method: "POST", headers: { apikey: "sb_secret_svc", "x-upsert": "false" } });
+    expect(calls[0]!.headers).not.toHaveProperty("Authorization"); // a new secret key goes on apikey only (ADR-035)
     expect(new TextDecoder().decode(await s.get(key))).toContain("hello");
     await s.remove(key);
     await expect(s.get(key)).rejects.toMatchObject({ code: "NOT_FOUND" });

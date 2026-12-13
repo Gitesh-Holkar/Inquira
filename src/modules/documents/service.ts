@@ -27,7 +27,7 @@ type Deps = { store?: FileStore | null };
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-11-17");
 function storeOrFail(deps: Deps): FileStore {
   const s = deps.store === undefined ? fileStore() : deps.store;
-  if (!s) throw new AppError("INTEGRATION", "File storage is not set up on this site. Add SUPABASE_SERVICE_ROLE_KEY to the hosting settings (docs/SETUP.md section 2).");
+  if (!s) throw new AppError("INTEGRATION", "File storage is not set up on this site. Add SUPABASE_SECRET_KEY to the hosting settings (docs/SETUP.md section 2).");
   return s;
 }
 

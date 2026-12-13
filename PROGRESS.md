@@ -42,6 +42,12 @@ Work in order, one at a time. Stop at every **OWNER GATE**.
 | M8 | Operations: follow-ups, time to first reply, members screen, backups | G-FUP-1, G-RPT-*, G-PLT-2, G-PLT-7 | **Built 22 Nov 2026.** Follow-ups came with M7 and the members screen on 17 Nov. Dashboard "Last 7 days" with time to first reply; daily summary email (off until switched on); nightly backups kept 14 days, owner download, restore command, tested restore (`tests/operations.test.ts`, and once by hand into a fresh database: 649 rows, counts matched) (ADR-033) |
 | Later | WhatsApp Cloud API, orders, attendance | G-OUT-8, G-ORD-*, G-ATT-1 | Waits on the owner: the WhatsApp per-message cost (G-OUT-8); proforma samples and the ClearTax template (GOAL phase 5). Attendance is a separate application (G-ATT-1). Conversation replies (G-CNV-2, G-CNV-3) were built in M7 |
 
+## 13 Dec 2026: Calls tab, the team's sheet on leads, Supabase's new keys (owner's request)
+
+- **Calls** (ADR-036): Leads → Calls lists phone calls from IndiaMART (API type P with duration and the number that took the call; "Enquiry by Phone" emails) and TradeIndia ("Call from +91…" and "Phone Inquiry" emails, found in the company's mailbox; the API by the same signs). Those two TradeIndia emails used to wait in Review; they now become leads. Each lead has the sheet's columns: Handled by (filled automatically when an answered IndiaMART call came in on a member's work phone, Settings → Members → Phone), Remark, Converted? (read from and setting the status), order kg × ₹/kg = value. Not an assignment: nothing routes by it. Migration 0018 (applied live) marks existing calls.
+- **Supabase keys** (ADR-035): the publishable and secret keys are read first, the legacy anon and service_role keys only until they are set; a new secret key goes on `apikey` only. Owners see a note while a legacy key is in use. Owner step: item 1 below.
+- Tests: `tests/calls.test.ts`, `src/lib/supabase-keys.test.ts`, two anonymised TradeIndia call fixtures, human paths, a browser journey (desktop and phone).
+
 ## 28 Nov 2026: IndiaMART with the Push key alone (owner found it)
 
 The owner has a Push key, but the IndiaMART card asked for a Pull key and Push alone never counted as connected. Now Push is step 1 and enough on its own (the first pushed lead connects IndiaMART), the Pull key is an optional step 2, the Push key is explained as not needed, and IndiaMART's Test gets a 200 (ADR-030 update). Tests: `tests/indiamart.test.ts` (Push-only connection), a browser check of the card.
@@ -106,29 +112,28 @@ Every service, screen and setting was checked against the rule in `AGENTS.md` se
 
 ## What only the owner can do (repeat this list in every report until it is empty)
 
-**To finish setting up the live site**
-1. Vercel → Settings → Environment Variables: check `SUPABASE_SERVICE_ROLE_KEY` is set (Members, Documents and **Backups** need it), then redeploy. Settings → Backups shows a warning until it is.
-2. Settings → Organisation → Payment terms: `100% advance`.
-3. Rates → Import price list: save the mapping (`seed/stdm/price-list-map.json`), paste the November list, Apply. The live site still has the September prices.
-4. Sign in and revoke the Claude tokens issued while sign-in was off (`docs/RUNBOOK.md` section 1).
+**To finish setting up the live site** (payment terms and the November price list: done by the owner, 13 Dec 2026)
+1. **Supabase's new API keys, before early 2027** (`docs/SETUP.md` §2a, ADR-035): in Supabase create the publishable and secret keys; in Vercel add `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`, redeploy, check sign-in and Settings → Backups → Back up now; then delete the two old variables and disable the legacy keys in Supabase. A yellow note on every page reminds owners until then.
+2. Sign in and revoke the Claude tokens issued while sign-in was off (`docs/RUNBOOK.md` section 1).
 
 **Your company's information (Inquira never makes these up)**
-5. Documents: upload COA, TDS and MSDS files with batch and expiry dates (Q-018).
-6. Rates → the pencil on each product's row → Quotation terms: HSN code, lead time and whether free samples are offered, per product; Settings → Organisation → Sample policy (Q-021). Replies that need an empty one wait for a person.
+3. Documents: upload COA, TDS and MSDS files with batch and expiry dates (Q-018).
+4. Rates → the pencil on each product's row → Quotation terms: HSN code, lead time and whether free samples are offered, per product; Settings → Organisation → Sample policy (Q-021). Replies that need an empty one wait for a person.
+5. Settings → Members → **Phone**: each person's work phone that IndiaMART calls ring on, so Leads → Calls shows who answered.
 
 **Connections and keys**
-7. IndiaMART: Settings → IndiaMART → **Create push address**, paste it in IndiaMART's Push API page (Other, "Inquira"), confirm the OTP, press Test (`docs/SETUP.md` section 6a). Your Push key is not needed. The Pull key is optional. Then compare one lead with IndiaMART (Q-019).
-8. AI: a Gemini key for Basic AI (`docs/SETUP.md` section 6b, Q-020). Optional: a Claude API key for Advanced.
-9. GitHub → the repository → Settings → Security: turn on **Private vulnerability reporting**, so `SECURITY.md`'s "Report a vulnerability" button works (an agent may not change repository settings).
+6. IndiaMART: Settings → IndiaMART → **Create push address**, paste it in IndiaMART's Push API page (Other, "Inquira"), confirm the OTP, press Test (`docs/SETUP.md` section 6a). Your Push key is not needed. The Pull key is optional. Then compare one lead with IndiaMART (Q-019).
+7. AI: a Gemini key for Basic AI (`docs/SETUP.md` section 6b, Q-020). Optional: a Claude API key for Advanced.
+8. GitHub → the repository → Settings → Security: turn on **Private vulnerability reporting**, so `SECURITY.md`'s "Report a vulnerability" button works (an agent may not change repository settings).
 
 **Decisions**
-10. After about two weeks of Outbox drafts that needed few edits: switch email from shadow to **assisted** (Settings → Sending, owner only; Q-022). Optional: switch on the daily summary there.
-11. Licence, when you want to publish Inquira for others (Q-016).
-12. WhatsApp Cloud API: whether the per-message cost is acceptable (G-OUT-8). Until then WhatsApp is a tap on your phone.
-13. Orders (proforma invoices, ClearTax export, repeat orders): send two or three real proforma invoices (domestic and export) and ClearTax's import template; the phase starts then (GOAL phase 5).
+9. After about two weeks of Outbox drafts that needed few edits: switch email from shadow to **assisted** (Settings → Sending, owner only; Q-022). Optional: switch on the daily summary there.
+10. Licence, when you want to publish Inquira for others (Q-016).
+11. WhatsApp Cloud API: whether the per-message cost is acceptable (G-OUT-8). Until then WhatsApp is a tap on your phone.
+12. Orders (proforma invoices, ClearTax export, repeat orders): send two or three real proforma invoices (domestic and export) and ClearTax's import template; the phase starts then (GOAL phase 5).
 
 **Habit**
-14. Once a week: Settings → Backups → Download, and keep the file somewhere other than Supabase (for example Google Drive).
+13. Once a week: Settings → Backups → Download, and keep the file somewhere other than Supabase (for example Google Drive).
 
 ## Notes for the owner
 

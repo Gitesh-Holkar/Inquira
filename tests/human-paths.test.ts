@@ -13,7 +13,8 @@ import { disconnectGmail, saveGmailClient, startGmailConnect, syncGmail } from "
 import { disconnectTradeIndia, saveTradeIndiaCredentials, syncTradeIndia } from "@/modules/sources/tradeindia/service";
 import { tick } from "@/modules/sources/jobs";
 import { getDashboard } from "@/modules/dashboard/service";
-import { addLeadNote, createManualLead, deleteLead, getLead, listLeads, removeLeadNote, updateLead, updateLeadStatus } from "@/modules/leads/service";
+import { addLeadNote, createManualLead, deleteLead, getLead, listLeads, removeLeadNote, updateLead, updateLeadOutcome, updateLeadStatus } from "@/modules/leads/service";
+import { listMembers, listTeam, setMemberPhone } from "@/modules/core/members";
 import { createProduct, getCurrentRates, listProducts } from "@/modules/catalog/service";
 import { createOutboundRule, getOutboundSettings } from "@/modules/outbound/service";
 import { planPriceListImport } from "@/modules/catalog/price-list-service";
@@ -120,9 +121,25 @@ describe("signed-in users (RLS) can use every screen", () => {
     const r = await submitEmailClassification(sales, { emailId: email!.id, classification: "inquiry", confidence: "high", reason: "Reviewed" });
     expect(r.leadId).toBeTruthy();
 
+    // The Calls tab and the team's sheet on a lead (13 Dec 2026): the list, the team, the outcome.
+    expect((await listLeads(sales, { calls: true })).items).toEqual([]);
+    const team = await listTeam(sales, {});
+    await updateLeadOutcome(sales, { leadId, handledBy: s.id, remark: "Asked for COA", converted: "yes", orderVolumeKg: 50, orderRatePerKg: 320.5 });
+    expect((await getLead(sales, { leadId })).lead).toMatchObject({ handledBy: s.id, status: "won", orderValue: 16025 });
+    expect(team.some((t) => t.userId === s.id)).toBe(true);
+
     const v = await createUser();
     await addMember(org.id, v, "viewer");
     await expect(addLeadNote(human(org.id, v, "viewer"), { leadId, body: "x" })).rejects.toThrow(/Not allowed/);
+  });
+
+  it("an owner sets a member's work phone (for calls); it shows on the members list", async () => {
+    const { org, ctx } = await setupOrgWithUser("owner");
+    const s = await createUser();
+    await addMember(org.id, s, "sales");
+    const m = (await listMembers(ctx, {})).find((x) => x.userId === s.id)!;
+    await setMemberPhone(ctx, { memberId: m.id, phone: "90000 01399" });
+    expect((await listMembers(ctx, {})).find((x) => x.userId === s.id)!.phone).toBe("+919000001399");
   });
 });
 
@@ -328,7 +345,7 @@ describe("Gmail sync robustness", () => {
     const r = await tick({ startBudgetMs: -1 });
     expect(r.processed).toBe(0);
     const rows = await getDb().select().from(jobs).where(eq(jobs.orgId, org.id));
-    expect(rows.map((j) => j.type).sort()).toEqual(["ai.work", "backup.nightly", "gmail.sync", "indiamart.sync", "leads.cleanup", "leads.rescore", "outbound.plan", "outbound.send", "report.daily", "tradeindia.sync"]);
+    expect(rows.map((j) => j.type).sort()).toEqual(["ai.work", "backup.nightly", "email.recheck", "gmail.sync", "indiamart.sync", "leads.cleanup", "leads.rescore", "outbound.plan", "outbound.send", "report.daily", "tradeindia.sync"]);
     expect(rows.every((j) => j.status === "queued")).toBe(true);
   });
 });

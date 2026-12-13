@@ -39,6 +39,7 @@ export function normalizeIndiaMart(raw: IndiaMartLead): NormalizedLead | null {
   const name = str(raw, "SENDER_NAME");
   const phone = str(raw, "SENDER_MOBILE", "SENDER_MOBILE_ALT", "SENDER_PHONE", "SENDER_PHONE_ALT");
   const duration = str(raw, "CALL_DURATION");
+  const seconds = duration && /^\d{1,6}$/.test(duration) ? Number(duration) : null;
   return {
     source: "indiamart",
     sourceRef: id,
@@ -56,5 +57,7 @@ export function normalizeIndiaMart(raw: IndiaMartLead): NormalizedLead | null {
     rawPayload: raw,
     receivedAt: indiaMartQueryTime(raw),
     isInternational: !!country && !/^in(d)?$/i.test(country),
+    // P = a call to the company's IndiaMART number: how long it lasted (0 = missed) and which number took it.
+    ...(type === "P" ? { isCall: true, callDurationSeconds: seconds, callReceiverPhone: str(raw, "RECEIVER_MOBILE") } : {}),
   };
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { AlertTriangle, LogOut } from "lucide-react";
 import { requireSession } from "@/lib/auth";
-import { appUrl } from "@/lib/env";
+import { appUrl, isDevAuth, isLocalAuth, supabaseKeys } from "@/lib/env";
 import { listIntegrations, listNotifications } from "@/modules/core/service";
 import { getOutboxCounts } from "@/modules/outbound/service";
 import { getNotRepliedCount } from "@/modules/leads/service";
@@ -35,6 +35,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const configuredHost = new URL(appUrl()).host;
   const appUrlMismatch = isAdmin && !!host && host !== configuredHost && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+  // Supabase retires its legacy anon and service_role keys in early 2027 (docs/SETUP.md section 2a).
+  const legacyKeys = isAdmin && !isDevAuth() && !isLocalAuth() ? supabaseKeys().legacy : [];
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
@@ -64,6 +66,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </form>
           </div>
         </header>
+        {legacyKeys.length ? (
+          <div role="status" className="border-b border-border bg-warning-soft px-4 py-2 text-sm text-warning">
+            <p className="mx-auto max-w-6xl break-words">
+              <strong>Supabase is retiring its old API keys in early 2027.</strong> This site still uses {legacyKeys.join(" and ")}. Add the new
+              publishable and secret keys in Vercel and redeploy (docs/SETUP.md section 2a); this note then goes away.
+            </p>
+          </div>
+        ) : null}
         {appUrlMismatch ? (
           <div role="alert" className="border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger">
             <p className="mx-auto max-w-6xl break-words">

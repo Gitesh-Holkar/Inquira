@@ -35,4 +35,6 @@ export type ParseResult = {
   confidence: "high" | "medium" | "low";
   fields: ParsedLeadFields;
   extras?: Record<string, string>;
+  /** A phone call to the company, not a written enquiry (the Calls tab). */
+  call?: boolean;
 };

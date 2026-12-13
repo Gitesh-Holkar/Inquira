@@ -3,6 +3,11 @@ import { z } from "zod";
 const schema = z.object({
   DATABASE_URL: z.string().min(1).default("postgres://postgres:postgres@127.0.0.1:54322/postgres"),
   NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional(),
+  /** Supabase's publishable key (sb_publishable_…), safe in the browser. Replaces the legacy anon key. */
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
+  /** Supabase's secret key (sb_secret_…), server only. Replaces the legacy service_role key. */
+  SUPABASE_SECRET_KEY: z.string().optional(),
+  /** Legacy keys, read only until the new ones are set; Supabase retires them in early 2027 (supabaseKeys). */
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   APP_URL: z.string().url().default("http://localhost:3000"),
@@ -55,4 +60,32 @@ export function isLocalAuth(): boolean {
 
 export function appUrl(): string {
   return env().APP_URL.replace(/\/$/, "");
+}
+
+/**
+ * Supabase API keys (docs/SETUP.md section 2). Supabase retires the legacy `anon` and `service_role` keys in
+ * early 2027; their replacements are the publishable key (`sb_publishable_…`) and the secret key
+ * (`sb_secret_…`). The new names win; the legacy names are read only while the new ones are not set, so a
+ * deployment keeps working through the switch. `legacy` lists the variables still in use that hold a legacy
+ * key (also a new name holding an old `eyJ…` key), for the notice owners see.
+ */
+export function supabaseKeys(e: Env = env()): { publishable?: string; secret?: string; legacy: string[] } {
+  const publishable = e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? e.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const secret = e.SUPABASE_SECRET_KEY ?? e.SUPABASE_SERVICE_ROLE_KEY;
+  const legacy: string[] = [];
+  if (publishable && isLegacySupabaseKey(publishable)) legacy.push(e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ? "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" : "NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  if (secret && isLegacySupabaseKey(secret)) legacy.push(e.SUPABASE_SECRET_KEY ? "SUPABASE_SECRET_KEY" : "SUPABASE_SERVICE_ROLE_KEY");
+  return { publishable, secret, legacy };
+}
+
+/** Legacy Supabase keys are JWTs ("eyJ…"); the new ones are short strings starting with "sb_". */
+export const isLegacySupabaseKey = (key: string) => key.startsWith("eyJ");
+
+/**
+ * Headers for calling Supabase's APIs (Auth admin, Storage) with a key. The new secret key goes on `apikey`
+ * only: it is not a JWT, so it must not be sent as `Authorization: Bearer` (Supabase's migration guide).
+ * A legacy JWT key keeps both headers, as before.
+ */
+export function supabaseKeyHeaders(key: string): Record<string, string> {
+  return isLegacySupabaseKey(key) ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key };
 }

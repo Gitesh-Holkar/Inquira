@@ -79,6 +79,7 @@ describe("secret scan over every tracked file", () => {
   it("would catch a real key (the scan itself works)", () => {
     const sample = ["AIza", "Sy", "A".repeat(33)].join("");
     expect(SECRET_PATTERNS.some(([, re]) => re.test(sample))).toBe(true);
+    expect(SECRET_PATTERNS.some(([, re]) => re.test(["sb", "secret", "x".repeat(32)].join("_")))).toBe(true); // Supabase's new secret key
     expect(isFakePhone("9812345678")).toBe(false);
     expect(isFakePhone("9000012345")).toBe(true);
   });

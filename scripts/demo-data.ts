@@ -11,7 +11,9 @@ import { withSystemTx, closeDb } from "@/db/client";
 import { listOrgIdsInternal, getIntegrationInternal, updateIntegrationInternal } from "@/modules/core/service";
 import { ingestMessageInternal } from "@/modules/email/service";
 import { logBuyleadDecision } from "@/modules/buyleads/service";
-import { listLeads, updateLeadStatus, addLeadNote } from "@/modules/leads/service";
+import { listLeads, updateLeadStatus, addLeadNote, upsertLeadInternal } from "@/modules/leads/service";
+import { listMembers, setMemberPhone } from "@/modules/core/members";
+import { normalizeIndiaMart } from "@/modules/sources/indiamart/normalize";
 import { getCurrentRates, updateRates } from "@/modules/catalog/service";
 import type { Ctx } from "@/modules/core/types";
 
@@ -54,6 +56,16 @@ try {
     await updateLeadStatus(ctx, { leadId: first.id, status: "contacted", reason: "Called; wants COA and rate" });
     await addLeadNote(ctx, { leadId: first.id, body: "Spoke on phone. Needs sample of 200 g first." });
   }
+  // One call through IndiaMART's API (who answered, for how long), answered on the owner's work phone (all invented).
+  const [owner] = await listMembers(ctx, {});
+  if (owner && !owner.phone) await setMemberPhone(ctx, { memberId: owner.id, phone: "+919000009901" });
+  const ist = new Date(now - 50 * 60_000 + 5.5 * 3600_000).toISOString().slice(0, 19).replace("T", " ");
+  const call = normalizeIndiaMart({
+    UNIQUE_QUERY_ID: "DEMO-CALL-1", QUERY_TYPE: "P", QUERY_TIME: ist, SENDER_NAME: "Nikhil Joshi", SENDER_MOBILE: "+91-9000001501", SENDER_EMAIL: "",
+    SENDER_COMPANY: "Joshi Bakery Supplies", SENDER_CITY: "Nashik", SENDER_STATE: "Maharashtra", SENDER_COUNTRY_ISO: "IN",
+    QUERY_PRODUCT_NAME: "Soy Protein Isolate", QUERY_MESSAGE: "", CALL_DURATION: "134", RECEIVER_MOBILE: "+91-9000009901",
+  });
+  if (call) await withSystemTx((tx) => upsertLeadInternal(tx, ctx, call));
   for (const d of [
     { lead_title: "Pea Protein Isolate 500 kg, Pune", product: "Pea Protein Isolate", location: "Pune, MH", quantity: "500 kg", decision: "would_contact" as const, reason: "Matches pea protein; Maharashtra; qty in range" },
     { lead_title: "Potato starch production plant", product: "Potato Starch", location: "Sidhpur, GJ", decision: "skipped" as const, reason: "Excluded term: production plant" },

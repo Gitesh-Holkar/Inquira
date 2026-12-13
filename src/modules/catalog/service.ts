@@ -459,6 +459,16 @@ export async function productInfoById(tx: Tx, orgId: string, id: string): Promis
   return p ? { name: p.name, removed: !!p.deletedAt } : null;
 }
 
+/** Name and category of the given products (the Calls tab's Product and Category columns). */
+export async function productCategoriesInternal(tx: Tx, orgId: string, ids: string[]): Promise<Map<string, { name: string; category: string | null }>> {
+  const out = new Map<string, { name: string; category: string | null }>();
+  if (!ids.length) return out;
+  for (const p of await tx.select({ id: products.id, name: products.name, category: products.category }).from(products).where(and(eq(products.orgId, orgId), inArray(products.id, ids)))) {
+    out.set(p.id, { name: p.name, category: p.category });
+  }
+  return out;
+}
+
 /** Every product's name and whether it was removed, for screens that show products by id (documents). */
 export async function productNamesInternal(tx: Tx, orgId: string): Promise<Map<string, { name: string; removed: boolean }>> {
   const rows = await tx.select({ id: products.id, name: products.name, deletedAt: products.deletedAt }).from(products).where(eq(products.orgId, orgId));

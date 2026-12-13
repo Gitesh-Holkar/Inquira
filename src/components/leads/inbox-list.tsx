@@ -20,6 +20,8 @@ export type InboxLead = {
   city: string | null; state: string | null; country: string | null; contactName: string | null; companyName: string | null;
   phone: string | null; email: string | null; receivedAt: string; isInternational: boolean;
   intent: LeadIntent | null; belowMoq: boolean | null; needsDetails: boolean; score: number;
+  /** A phone call to the company (also listed under Leads → Calls). */
+  isCall: boolean;
   /** Reply state (the Pending / Replied tabs). */
   repliedAt: string | null; outboxPending: boolean; buyerWroteAgain: boolean;
 };
@@ -103,6 +105,7 @@ export function InboxList({ leads, bulk = { markReplied: false, markNotReplied: 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <StatusBadge status={l.status} />
                     <SourceBadge source={l.source} channel={l.channel} />
+                    {l.isCall ? <Badge tone="info">Call</Badge> : null}
                     {l.intent && l.intent !== "new_enquiry" ? <Badge tone="info">{INTENT_LABELS[l.intent]}</Badge> : null}
                     {l.belowMoq ? <Badge tone="warning">Below MOQ</Badge> : null}
                     {l.needsDetails ? <Badge tone="warning">Needs details</Badge> : null}

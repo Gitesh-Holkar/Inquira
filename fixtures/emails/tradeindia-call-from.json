@@ -1,0 +1,28 @@
+{
+  "format": "tradeindia.call",
+  "subject": "Inquiry through tradeindia.com mobile website. Call from +919000001201",
+  "date": "2026-11-02T10:48:06Z",
+  "text": "Dear Sir/Mam, There was a call from +919000001201 on 2026-11-02 via your listing hosted at tradeindia.com Product Name : Soya Lecithin Powder Product URL : https://www.tradeindia.com/products/soya-lecithin-powder-0000000.html HERE ***Do not reply to this email. Contact at +919000001201 as inquiry has been sent via mobile.*** Thanks",
+  "html": null,
+  "expected": {
+    "classification": "inquiry",
+    "source": "tradeindia",
+    "kind": "inquiry",
+    "source_ref": null,
+    "phone": "+919000001201",
+    "product": "Soya Lecithin Powder",
+    "international": false,
+    "message_contains": "Phone call to your TradeIndia listing on 2026-11-02",
+    "call": true,
+    "extras": {
+      "channel": "call"
+    }
+  },
+  "to": [
+    "sales@seller.example"
+  ],
+  "cc": [],
+  "id": "tradeindia-call-from",
+  "from": "Inquiry from +919000001201 <noreply@noreply.tradeindia.com>",
+  "_anonymised": true
+}

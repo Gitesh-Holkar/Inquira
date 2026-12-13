@@ -99,7 +99,7 @@ Inquira makes a backup of each company **every night after 01:00 IST** (job `bac
 - **What is not inside, on purpose:** saved keys and tokens (Gmail, IndiaMART, TradeIndia, AI, Claude connector tokens), the job queue and the event outbox. After a restore you connect Gmail and the portals again.
 - **Where:** in the company's own file storage: the private Supabase bucket `documents`, folder `backups/<company id>/` (cloud), or the `inquira_data` Docker volume, folder `/data/files/backups/` (local mode).
 - **Keep a copy elsewhere:** a backup in the same place as the data does not help if that place is lost. Once a week, **Settings → Backups → Download** (owners only; the file holds all the company's data, so keep it somewhere private) and store it on another drive or account.
-- **If it stops:** Settings → Backups shows the date of the latest one. No backup for two days usually means the scheduler is not running (`docs/SETUP.md` section 8) or file storage is not set up (`SUPABASE_SERVICE_ROLE_KEY` in the cloud).
+- **If it stops:** Settings → Backups shows the date of the latest one. No backup for two days usually means the scheduler is not running (`docs/SETUP.md` section 8) or file storage is not set up (`SUPABASE_SECRET_KEY` in the cloud).
 
 ## 5. Restore a backup
 
@@ -118,7 +118,7 @@ npm run backup:restore -- inquira-backup-2026-11-22.json.gz
 1. Create a new Supabase project, or use the old one if only the data was lost (`docs/SETUP.md` section 1).
 2. Apply every migration to it: `npm run db:migrate` with its `DATABASE_URL` in `.env.local`, or the SQL editor route in `docs/SETUP.md` section 11. **Do not run the seed**: the backup brings the company back.
 3. In Supabase → **Authentication → Users → Add user**, create the owner's account with the **same email** as before. Do the same for each member who should sign in, or invite them again afterwards.
-4. On a computer with this repository, set `.env.local` to the new project (`DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; the last two put the document files back), then:
+4. On a computer with this repository, set `.env.local` to the new project (`DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`; the last two put the document files back), then:
    ```bash
    npm run backup:restore -- inquira-backup-2026-11-22.json.gz --confirm
    ```

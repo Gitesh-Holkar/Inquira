@@ -157,6 +157,7 @@ Every source implements the same three steps: **fetch → normalize to `Normaliz
 | `report.daily` | The owner's daily summary email (G-RPT-2), when switched on in Settings → Sending; through the one send path | every tick; sends once a day after 19:30 IST |
 | `backup.nightly` | Backs up the company to its file storage and removes backups older than 14 days (G-PLT-7) | every tick; runs once a day after 01:00 IST |
 | `leads.cleanup` | Replied leads leave the list after the company's days (Settings → Organisation, default 7); they stay hidden and come back if the buyer writes again (ADR-034) | every tick; 200 per run |
+| `email.recheck` | IndiaMART and TradeIndia emails waiting in Review are read again with today's readers; one they now understand becomes a lead as if it had just arrived (added with TradeIndia's call emails, ADR-036). No automatic reply for old ones: the Outbox plans only recent leads | every tick; 100 per run, oldest first |
 | `leads.rescore` | Refreshes scores of open leads not scored today (MOQs change with rates); 300 per run | every tick; does nothing once the day's pass is done |
 | `ai.work` | Leads the rules left open go to Basic, then Advanced, then the review queue; review emails go to Advanced (ADR-031). 15 s budget, 10 items per run; `{ more: true }` queues a follow-up | when a lead or review email arrives that rules could not settle, and every tick |
 

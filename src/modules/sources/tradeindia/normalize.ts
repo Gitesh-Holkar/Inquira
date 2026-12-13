@@ -48,27 +48,45 @@ export function tradeIndiaDate(raw: TradeIndiaInquiry): Date {
   return new Date();
 }
 
+/**
+ * A phone call rather than a written inquiry. TradeIndia's own wording (seen in its notification emails, Dec 2026):
+ * the sender "Phone Inquiry", "Buyer needs a Call Back Immediately at +91…", "There was a call from +91…"; an
+ * inquiry type naming a call is taken too.
+ */
+export function isTradeIndiaCall(name: string | null, message: string | null, type: string | null): boolean {
+  return /^phone inquiry$/i.test(name ?? "") || /call back immediately|there was a call from/i.test(message ?? "") || /\b(call|phone)\b/i.test(type ?? "");
+}
+
+/** The caller's number in TradeIndia's call wording, when the phone field is empty. */
+export function tradeIndiaCallerPhone(message: string | null): string | null {
+  return message?.match(/(?:call back immediately at|there was a call from)\s*(\+?\d{10,15})/i)?.[1] ?? null;
+}
+
 export function normalizeTradeIndia(raw: TradeIndiaInquiry): NormalizedLead | null {
   const id = pick(raw, "id");
   if (!id) return null;
   const country = pick(raw, "country");
   const intl = !!country && !/^(in|ind|india)$/i.test(country);
+  const name = pick(raw, "name");
+  const message = pick(raw, "message");
+  const call = isTradeIndiaCall(name, message, pick(raw, "type"));
   return {
     source: "tradeindia",
     sourceRef: id,
     channel: "tradeindia_api",
-    contactName: pick(raw, "name"),
+    contactName: call && /^phone inquiry$/i.test(name ?? "") ? null : name, // TradeIndia's placeholder, not a buyer
     companyName: pick(raw, "company"),
-    phone: pick(raw, "mobile") ?? pick(raw, "phone"),
+    phone: pick(raw, "mobile") ?? pick(raw, "phone") ?? (call ? tradeIndiaCallerPhone(message) : null),
     email: pick(raw, "email"),
     city: pick(raw, "city"),
     state: pick(raw, "state"),
     country: country && /^(in|ind)$/i.test(country) ? "India" : country,
     productText: pick(raw, "product"),
     quantityText: pick(raw, "quantity"),
-    message: pick(raw, "message"),
+    message,
     rawPayload: raw,
     receivedAt: tradeIndiaDate(raw),
     isInternational: intl,
+    ...(call ? { isCall: true } : {}),
   };
 }

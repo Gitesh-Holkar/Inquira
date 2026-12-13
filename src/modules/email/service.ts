@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "@/db/client";
 import { AppError, notFound } from "@/lib/errors";
@@ -92,6 +92,41 @@ function pickHeaders(h: Record<string, string>) {
   return out;
 }
 
+/**
+ * Reads IndiaMART and TradeIndia emails still waiting in Review again with today's readers, oldest first. One the
+ * readers now understand becomes a lead (or is filed as international) exactly as if it had just arrived; the rest
+ * stay for a person. Added when TradeIndia's call emails ("Call from +91…", "Phone Inquiry") became readable on
+ * 13 Dec 2026, so the ones already waiting are not lost; it keeps doing the same after any later reader fix. Old
+ * enquiries get no automatic reply: the Outbox only plans for recent leads. Background job `email.recheck`.
+ */
+export async function recheckReviewQueueInternal(tx: Tx, ctx: Ctx, limit = 100) {
+  const queue = await tx.select().from(emailMessages)
+    .where(and(eq(emailMessages.orgId, ctx.orgId), inArray(emailMessages.classification, ["needs_review", "pending"]),
+      or(ilike(emailMessages.fromEmail, "%indiamart.com"), ilike(emailMessages.fromEmail, "%tradeindia.com"))))
+    .orderBy(asc(emailMessages.receivedAt)).limit(limit);
+  if (!queue.length) return { checked: 0, filed: 0, leads: 0 };
+  const rules = await activeRules(tx, ctx.orgId);
+  let filed = 0;
+  let leads = 0;
+  for (const e of queue) {
+    const threadLead = await findLeadByThreadInternal(tx, ctx.orgId, e.gmailThreadId, { includeAutoRemoved: true });
+    const r = classifyEmail({
+      id: e.gmailMessageId, threadId: e.gmailThreadId, from: e.fromName ? `${e.fromName} <${e.fromEmail}>` : e.fromEmail ?? "",
+      to: e.toEmails, subject: e.subject ?? "", text: e.bodyText, html: e.bodyHtml, headers: (e.headers ?? {}) as Record<string, string>, labelIds: e.labelIds, date: e.receivedAt,
+    }, { ownAddresses: [], rules, threadHasLead: !!threadLead });
+    if (!r.by.startsWith("parser:") || (r.classification !== "inquiry" && r.classification !== "international")) continue;
+    const [row] = await tx.update(emailMessages).set({
+      classification: r.classification, classificationReason: r.reason, classifiedBy: r.by, classifiedAt: new Date(), parserFormat: r.parsed?.format ?? null,
+      parsed: r.parsed ? ({ ...r.parsed, hints: r.hints ?? null } as Record<string, unknown>) : e.parsed, confidence: r.parsed?.confidence ?? null,
+    }).where(eq(emailMessages.id, e.id)).returning();
+    const res = await applyClassification(tx, ctx, row!, r, threadLead?.id ?? null);
+    await audit(tx, ctx, { action: "email.recheck", entityType: "email_message", entityId: e.id, changes: { classification: r.classification, by: r.by, leadId: res.leadId } });
+    filed++;
+    if (res.leadCreated) leads++;
+  }
+  return { checked: queue.length, filed, leads };
+}
+
 async function applyClassification(tx: Tx, ctx: Ctx, row: EmailRow, r: ClassifyResult, threadLeadId: string | null) {
   let leadId: string | null = null;
   let leadCreated = false;
@@ -107,6 +142,7 @@ async function applyClassification(tx: Tx, ctx: Ctx, row: EmailRow, r: ClassifyR
       receivedAt: row.receivedAt,
       gmailThreadId: row.gmailThreadId,
       gmailMessageId: row.gmailMessageId,
+      isCall: !!r.parsed?.call,
       rawPayload: { email: { id: row.gmailMessageId, subject: row.subject, from: row.fromEmail }, parsed: r.parsed ?? null },
     });
     leadId = res.leadId;

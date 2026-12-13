@@ -82,6 +82,9 @@ How a request flows: **page or server action** (`src/app`) → **service** (`src
 | `setMemberAccess(ctx, {memberId, abilities})` | Switches abilities on or off for one member on top of their role. Only abilities the editor has; not for owners or yourself; adds required abilities (for example "See settings"). Audited as `member.access`. |
 | `createSignInLink` | Local sign-in only: a one-time link for a member to set a password (Members → Sign-in link). Same rules as changing access. |
 | `isFirstRun`, `firstRunOpen`, `claimFirstOwner` | Fresh local install: while a company has no members, the sign-in page creates the owner account (advisory lock; closed in every other case). |
+| `setMemberPhone(ctx, {memberId, phone})` | A member's work phone (E.164; empty clears; not shared by two members). An answered IndiaMART call on it names them "Handled by". Audited as `member.phone` without the number. |
+| `listTeam` | The team for "Handled by" (user id and name only; anyone who reads leads). |
+| `memberNamesInternal`, `memberByPhoneInternal`, `isMemberInternal`, `memberLabel` | Member names by user id; the member with a work phone; membership check; name or email before the @. |
 | `changeMemberRole`, `removeMember` | Owners and admins manage members; only an owner touches owners and admins; nobody changes or removes themselves; the last owner stays. Removal is a soft delete. A role change resets custom access. |
 
 ### documents (`documents/service.ts`, `storage.ts`, `types.ts`) — document library (GOAL G-KB-4)
@@ -95,7 +98,7 @@ How a request flows: **page or server action** (`src/app`) → **service** (`src
 | `documentsForProduct` | What the lead page offers to attach. |
 | `documentFilesInternal` | Reads the files of chosen documents (network; outside transactions). |
 | `documentsByIdsInternal` | Document rows by id (the outbound pipeline's attachments). |
-| `storage.ts`: `fileStore`, `fileStoreKind`, `diskStore`, `supabaseStore` | File storage adapter: Supabase bucket `documents` (service role key) or a folder (`FILE_STORAGE_DIR`). Keys `<org>/<document>.<ext>` and `backups/<org>/<time>.json.gz` (`BACKUP_KEY`); never overwrites. |
+| `storage.ts`: `fileStore`, `fileStoreKind`, `diskStore`, `supabaseStore` | File storage adapter: Supabase bucket `documents` (secret key, `supabaseKeyHeaders`) or a folder (`FILE_STORAGE_DIR`). Keys `<org>/<document>.<ext>` and `backups/<org>/<time>.json.gz` (`BACKUP_KEY`); never overwrites. |
 | `types.ts`: `DOCUMENT_TYPES`, `validity`, `looksLike`, `safeFileName`, `MAX_DOCUMENT_BYTES` | Types, expiry status, content check, safe names, limits. |
 
 ---
@@ -116,11 +119,13 @@ Each module has `schema.ts` (tables), `service.ts` (logic) and sometimes `types.
 | `fillLeadDetailsInternal(tx, ctx, leadId, found, by)` | Writes product / intent / kg into **empty** fields only and records who filled them (`filled_by`); used by rules, the AI job and the connector. |
 | `leadsAwaitingUnderstandingInternal`, `countLeadsAwaitingUnderstandingInternal`, `markLeadUnderstoodInternal` | The AI job's queue (`understood_at` null) and its end mark. |
 | `listLeadsNeedingDetails`, `submitLeadDetails`, `countLeadsNeedingDetailsInternal` | The review queue (no product or no intent after rules and AI): for the connector and the dashboard. Low confidence from the connector only leaves a note. |
-| `listLeads` | Inbox query: filters (incl. intent, `needsDetails`, `minScore`), sort newest or best score, search (incl. phone digits), pagination; adds `moqKg` and `belowMoq` per lead. |
+| `listLeads` | Inbox query: filters (incl. intent, `needsDetails`, `minScore`, `calls`), sort newest or best score, search (incl. phone digits), pagination; adds `moqKg`, `belowMoq`, `handledByName`, `productCategory`, `converted`, `orderValue` per lead. |
+| `callFieldsInternal`, `updateLeadOutcome` | Calls (ADR-036): a new or merged lead's call columns, "Handled by" from a member's work phone when an IndiaMART call was answered on it; the team's sheet on a lead (handled by, remark, converted → status, order kg and ₹/kg), audited as `lead.outcome`. |
 | `getLead` / `getLeadInternal` | One lead with notes and status history. |
-| `updateLeadStatus`, `markQuotedInternal` | Status changes (+ history row, audit, event); quotes move new/contacted → quoted. |
+| `updateLeadStatus`, `changeStatusInternal`, `markQuotedInternal` | Status changes (+ history row, audit, event); quotes move new/contacted → quoted. |
 | `REPLIED`, `syncLeadOutboxInternal`, `noteReplySentInternal`, `noteBuyerMessageInternal`, `noteOwnGmailReplyInternal` | Replied or not (the Leads tabs): a reply went out, nothing waits or failed in the Outbox, the buyer has not written since. Called by the outbound module (prepare, send, fail, cancel) and the email module (a buyer's reply brings a lead back, a person's reply from Gmail counts and stops Inquira's unsent email). |
 | `markLeadsReplied`, `markLeadsNotReplied`, `deleteLeads` | Leads list (one or many) and the lead page: answered outside Inquira (stops unsent messages), undo, delete (stops unsent messages). |
+| `recheckReviewQueueInternal` (`email/service.ts`) | Job `email.recheck`: portal emails waiting in Review read again with today's readers; those now understood are filed and become leads (audited `email.recheck`). |
 | `cleanupRepliedLeads` | Job `leads.cleanup`: replied leads leave the list after the company's days (default 7); hidden (`deleted_reason = 'replied'`), restored by a new buyer message. |
 | `countNotRepliedInternal`, `getNotRepliedCount` | Dashboard tile and the Leads menu badge. |
 | `removeLeadNote` | Removes a note (soft); its author or someone who may delete leads; the text stays in the audit trail. |
@@ -154,12 +159,13 @@ Each module has `schema.ts` (tables), `service.ts` (logic) and sometimes `types.
 | `ignoredSinceInternal` | Emails set aside since a time (report numbers). |
 | `senderDomain`, `getMessageMetaInternal` | Helpers (review UI; quote threading headers). |
 | `parsers/indiamart.ts`: `parseIndiaMart`, `isIndiaMart`, `parseInlineKv`, `splitBuyleadIdentity`, `extractAddress`, `mentionsForeignCountry` | IndiaMART enquiry/buy-lead/export emails → lead fields. |
-| `parsers/tradeindia.ts`: `parseTradeIndia`, `isTradeIndia`, `extractRfiId` | TradeIndia emails → lead fields + `rfi_id` (dedupes with the API). |
+| `parsers/tradeindia.ts`: `parseTradeIndia`, `isTradeIndia`, `extractRfiId` | TradeIndia emails → lead fields + `rfi_id` (dedupes with the API); "Call from +91…" and "Phone Inquiry" emails are calls (`call: true`). IndiaMART's "Enquiry by Phone" emails are calls too (`parsers/indiamart.ts`). |
 | `parsers/text.ts`: `htmlToText`, `bestText`, `isUsableText`, `lines`, `clean`, `parseIndianLocation`, `titleCase`, `decodeEntities`, state/country lists | Text helpers shared by the parsers. |
 
 ### catalog (`catalog/service.ts`, `catalog/types.ts`)
 | Function | What it does |
 |---|---|
+| `productCategoriesInternal` | Name and category of given products (the Calls tab's Category column). |
 | `currentRatesInternal` / `getCurrentRates` | Current rate per grade (newest entry valid today; an entry past `valid_to` is not current), incl. lowest and highest price. |
 | `moqByProductInternal(tx, orgId, productIds)` | Smallest MOQ among a product's current grades (below-MOQ flag, lead score). |
 | `productTermsInternal(tx, orgId, productId)` | A product's HSN code, lead time, payment terms override and sample availability (G-KB-2, G-KB-5). |
@@ -270,7 +276,7 @@ IndiaMART (`sources/indiamart/*`, ADR-030):
 | Function | What it does |
 |---|---|
 | `client.ts`: `IndiaMartClient.list(from, to)`, `indiaMartTime`, `IndiaMartAuthError`, `IndiaMartRateLimited` | Pull API call for up to 7 days; IST times `DD-Mon-YYYYHH:MM:SS`; 204 = no leads; 401 / 429 as errors. The key is in the URL, which is never logged. |
-| `normalize.ts`: `normalizeIndiaMart`, `indiaMartQueryTime` | IndiaMART lead → `NormalizedLead`; channel `indiamart_api_<w|b|p|biz|wa>`; drops the "IndiaMART Buyer" placeholder. |
+| `normalize.ts`: `normalizeIndiaMart`, `indiaMartQueryTime` | IndiaMART lead → `NormalizedLead`; channel `indiamart_api_<w|b|p|biz|wa>`; drops the "IndiaMART Buyer" placeholder; type P is a call with `CALL_DURATION` and `RECEIVER_MOBILE`. |
 | `service.ts`: `disconnectIndiaMart` | Forgets the key, turns the push address off, stops the sync (keeps the five-minute timestamp). |
 | `service.ts`: `saveIndiaMartKey`, `testIndiaMartConnection` / `testIndiaMartInternal` | Save the optional Pull key (encrypted; `pullSavedAt` in config); test it (counts as the 5-minute call). |
 | `service.ts`: `createIndiaMartPushAddress`, `receiveIndiaMartPush`, `IndiaMartConfig` | A new push address (secret shown once, hash stored; status "configured" until the first lead); store one pushed lead (null for an unknown secret; the first lead marks IndiaMART connected without any Pull key; a request without a lead is acknowledged and recorded as `lastEmptyPushAt`). |
@@ -278,7 +284,7 @@ IndiaMART (`sources/indiamart/*`, ADR-030):
 
 | Function | File | What it does |
 |---|---|---|
-| `tick(opts)` | `sources/jobs.ts` | Cron entry: enqueue Gmail, TradeIndia, IndiaMART syncs, `ai.work`, `leads.rescore`, `outbound.plan`, `outbound.send`, `report.daily`, `backup.nightly` and `leads.cleanup` for every org, then run due jobs one at a time (stops starting jobs after 20 s). When a handler returns `{ more: true }`, a follow-up job is queued after the job completes and runs on the next tick. |
+| `tick(opts)` | `sources/jobs.ts` | Cron entry: enqueue Gmail, TradeIndia, IndiaMART syncs, `ai.work`, `leads.rescore`, `outbound.plan`, `outbound.send`, `report.daily`, `backup.nightly`, `leads.cleanup` and `email.recheck` for every org, then run due jobs one at a time (stops starting jobs after 20 s). When a handler returns `{ more: true }`, a follow-up job is queued after the job completes and runs on the next tick. |
 | `JOB_HANDLERS` | `sources/jobs.ts` | Job type → function. Register new background work here. |
 | `syncGmail(ctx, opts)` | `gmail/service.ts` | Incremental Gmail sync (history id; date resync fallback; backlog; skips stored ids; 35 s budget). |
 | `saveGmailClient`, `startGmailConnect`, `completeGmailConnect` / `completeConnectInternal`, `disconnectGmail` | `gmail/service.ts` | Settings → Gmail: save OAuth client, consent URL (PKCE + hashed state), finish OAuth, disconnect. |
@@ -289,7 +295,7 @@ IndiaMART (`sources/indiamart/*`, ADR-030):
 | `disconnectTradeIndia` | `tradeindia/service.ts` | Forgets the credentials and stops the sync. |
 | `saveTradeIndiaCredentials`, `testTradeIndiaConnection` / `testConnectionInternal`, `syncTradeIndia` | `tradeindia/service.ts` | Settings → TradeIndia and the 10-minute sync (30-day first load, 2-day overlap). Resumable: 35 s budget, position saved per 7-day window in `TradeIndiaCursor`, a window with failed leads is not passed until three attempts. |
 | `TradeIndiaClient` (`page`, `url`), `inquiryWindows`, `tradeIndiaDay`, `TradeIndiaAuthError`, `TradeIndiaRateLimited` | `tradeindia/client.ts` | TradeIndia My Inquiry API client. Dates are IST calendar dates; ranges are split into 7-day windows. |
-| `normalizeTradeIndia`, `tradeIndiaDate` | `tradeindia/normalize.ts` | API row → `NormalizedLead`. |
+| `normalizeTradeIndia`, `tradeIndiaDate`, `isTradeIndiaCall`, `tradeIndiaCallerPhone` | `tradeindia/normalize.ts` | API row → `NormalizedLead`; a "Phone Inquiry" / call back / call-type row is a call, its number taken from the message. |
 | `emptyStats`, `SyncStats`, `LeadSourceAdapter` | `sources/types.ts` | Shared sync types. |
 
 ---
@@ -301,7 +307,7 @@ Server actions only call services (`requireSession(permission)` → `runAction((
 | Route | Page file | Actions file / components |
 |---|---|---|
 | `/` Dashboard | `(app)/page.tsx` | "Last 7 days" card (`data-testid="week-card"`) from `getDashboard().week` |
-| `/leads` Pending (not replied yet, the default), Replied, Needs details, International | `(app)/leads/page.tsx` | `components/leads/inbox-list.tsx` (keyboard j/k/e/w/q/?; intent, below-MOQ, needs-details, In Outbox, Buyer wrote again, Replied badges; select one or many → Mark as replied, Move to Pending, Delete), `filter-panel.tsx` (`FilterPanel`: search plus the filters, folded behind a Filters button on phones), `new-lead.tsx`; `(app)/leads/actions.ts`: `markRepliedAction`, `markNotRepliedAction` (Move to Pending), `deleteLeadsAction`, `whatsappSentAction` (the WhatsApp button in `components/leads/actions.tsx` records the send when Open WhatsApp is pressed) |
+| `/leads` Pending (not replied yet, the default), Replied, Calls, Needs details, International | `(app)/leads/page.tsx` | Calls: `components/leads/calls-list.tsx` (`CallsList`: table on computers, cards on phones), `outcome.tsx` (`OutcomeButton` dialog; `updateOutcomeAction`), `outcome-format.tsx` (`callLabel`, `orderText`, `ConvertedBadge`, server-safe). Other tabs: `components/leads/inbox-list.tsx` (keyboard j/k/e/w/q/?; intent, below-MOQ, needs-details, In Outbox, Buyer wrote again, Replied badges; select one or many → Mark as replied, Move to Pending, Delete), `filter-panel.tsx` (`FilterPanel`: search plus the filters, folded behind a Filters button on phones), `new-lead.tsx`; `(app)/leads/actions.ts`: `markRepliedAction`, `markNotRepliedAction` (Move to Pending), `deleteLeadsAction`, `whatsappSentAction` (the WhatsApp button in `components/leads/actions.tsx` records the send when Open WhatsApp is pressed) |
 | `/leads/[id]` Lead detail | `(app)/leads/[id]/page.tsx` | `(app)/leads/actions.ts`: `setStatusAction`, `addNoteAction`, `removeNoteAction` (`RemoveNoteButton` in `detail-client.tsx`), `quoteAction`, `whatsappTextAction`, `updateLeadAction`, `createLeadAction`, `deleteLeadAction` (owners and admins; `DeleteLeadButton` in `detail-client.tsx`); components `leads/actions.tsx` (Copy/Call/WhatsApp/Quote buttons), `leads/detail-client.tsx` (Reply card `ReplyState` with Mark as replied, status, notes, edit incl. intent and kg), `leads/labels.ts` (`filledByLabel`: who filled product, intent, quantity) |
 | `/review` Review queue | `(app)/review/page.tsx` | `(app)/review/actions.ts`: `classifyAction`; `components/review/review-item.tsx` |
 | Settings → Sending | `(app)/settings/page.tsx` (`SendingTab`) | `saveSendingAction`, `createOutboundRuleAction`, `removeOutboundRuleAction`; `components/settings/sending.tsx` (`TeamRules` with Add rule; product rules show the product's name) |
@@ -314,7 +320,7 @@ Server actions only call services (`requireSession(permission)` → `runAction((
 | `/documents` Documents | `(app)/documents/page.tsx` | `(app)/documents/actions.ts`: `uploadDocumentAction` (form with the file), `updateDocumentAction`, `removeDocumentAction`; `components/documents/upload-form.tsx`, `edit-document.tsx` (Edit details), `remove-document.tsx`. Filters by product and type (URL). |
 | `/indiamart` Buy-lead log | `(app)/indiamart/page.tsx` | — |
 | Settings → Backups | `(app)/settings/page.tsx` (`BackupsTab`) | `backupNowAction`; `components/settings/backups.tsx` (warns when file storage is not set up) |
-| `/settings?tab=…` | `(app)/settings/page.tsx` | `(app)/settings/actions.ts`: email rule order (`moveRuleAction`; arrows in `components/settings/rules.tsx`), company name (`renameOrgAction`, `CompanyNameForm` in `components/settings/org-form.tsx`), TradeIndia save/test/disconnect (`disconnectTradeIndiaAction`), IndiaMART disconnect (`disconnectIndiaMartAction`), IndiaMART Step 1 Push address and Step 2 optional Pull key/test (`IndiaMartCard` in `components/settings/integrations.tsx`), Sync now, Gmail save/connect/disconnect, MCP tokens, email rules, buy-lead rules, org settings, members (`inviteMemberAction`, `changeMemberRoleAction`, `removeMemberAction`, `setMemberAccessAction`; `components/settings/members.tsx`), AI tiers (`saveAiTierAction`, `testAiTierAction`, `removeAiKeyAction`; `AiTierCard`, `AiIntro` in `components/settings/ai.tsx`); components in `components/settings/*` |
+| `/settings?tab=…` | `(app)/settings/page.tsx` | `(app)/settings/actions.ts`: email rule order (`moveRuleAction`; arrows in `components/settings/rules.tsx`), company name (`renameOrgAction`, `CompanyNameForm` in `components/settings/org-form.tsx`), TradeIndia save/test/disconnect (`disconnectTradeIndiaAction`), IndiaMART disconnect (`disconnectIndiaMartAction`), IndiaMART Step 1 Push address and Step 2 optional Pull key/test (`IndiaMartCard` in `components/settings/integrations.tsx`), Sync now, Gmail save/connect/disconnect, MCP tokens, email rules, buy-lead rules, org settings, members (`inviteMemberAction`, `changeMemberRoleAction`, `removeMemberAction`, `setMemberAccessAction`, `setMemberPhoneAction`; `components/settings/members.tsx` with `PhoneButton`), AI tiers (`saveAiTierAction`, `testAiTierAction`, `removeAiKeyAction`; `AiTierCard`, `AiIntro` in `components/settings/ai.tsx`); components in `components/settings/*` |
 | `/login` | `login/page.tsx` | `login/actions.ts`: `signIn`, `sendReset` (first password / reset email), `updatePassword`, `devSignIn` (local only), `signOut`; `login/forms.tsx`; local sign-in: `localSignIn`, `createFirstOwnerAction`, `setPasswordWithLinkAction`, forms `LocalLoginForm`, `FirstOwnerForm`, `SetPasswordForm` |
 | `/login/set-password?token=` | `login/set-password/page.tsx` | Opened from a one-time sign-in link (local sign-in): choose a password, then signed in. |
 | `/auth/callback` | `auth/callback/route.ts` | Email links (PKCE `code` or `token_hash`) → session → set password |
@@ -366,6 +372,7 @@ Server actions only call services (`requireSession(permission)` → `runAction((
 | `hashPassword`, `verifyPassword`, `signSession`, `verifySession`, `createSetupLink`, `redeemSetupLink`, `setLocalPassword`, `findLocalUserBy*`, `SESSION_COOKIE` | `lib/local-auth.ts` | Local sign-in (`AUTH_MODE=local`): scrypt passwords in `auth.users.encrypted_password`, a session cookie signed over user id, expiry and a password fingerprint, one-time sign-in links (hashed, 7 days). |
 | `signDevSession`, `verifyDevSession`, `DEV_COOKIE` | `lib/dev-auth.ts` | Local-only dev sign-in (refused on Vercel/production). |
 | `env()`, `appUrl()`, `isDevAuth()`, `isLocalAuth()`, `resetEnvCache` | `lib/env.ts` | Validated environment (empty strings = unset). `AUTH_MODE`: `supabase`, `local`, `dev`. |
+| `supabaseKeys()`, `supabaseKeyHeaders()`, `isLegacySupabaseKey()` | `lib/env.ts` | Supabase's publishable and secret keys (new names first, legacy `anon` / `service_role` names until they are set; `legacy` lists those still in use for the owners' note in `(app)/layout.tsx`); headers for Auth admin and Storage calls (a new secret key on `apikey` only). Tests: `lib/supabase-keys.test.ts`. |
 | `AppError`, `notFound`, `forbidden`, `publicMessage` | `lib/errors.ts` | Errors with codes; safe messages for users. |
 | `runAction(fn, message?)` | `lib/actions.ts` | Server-action wrapper: AppError → `{ok:false, error, fieldErrors}`. |
 | `errorResponse`, `checkCronSecret` | `lib/http.ts` | Route-handler errors; cron secret check. |

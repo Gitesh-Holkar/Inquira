@@ -46,6 +46,8 @@ All TradeIndia emails come from `inquiry.paid@rfis.tradeindia.com` and share one
 
 Added in November 2026: the subject `Hi Mr <Seller>, Check Inquiry for <Product> from <Buyer> through TradeIndia` (fixture `tradeindia-check-inquiry`), and masked buyers, where TradeIndia prints the placeholders `New Buyer`, `New Company-<digits>` or `numbermasking-inquiry-<digits>`; these are never stored as the buyer's name or company (fixture `tradeindia-looking-for-suppliers-masked`).
 
+Added in December 2026 (calls, ADR-036): `Inquiry through tradeindia.com mobile website. Call from +91…` from `noreply@noreply.tradeindia.com`, a short text email: "There was a call from +91… on YYYY-MM-DD via your listing hosted at tradeindia.com Product Name : … Product URL : …" (no caller name, no inquiry ID; fixture `tradeindia-call-from`); and `Hi Mr <Seller>, Check Inquiry for <Product> from Phone Inquiry through TradeIndia`, the usual layout with the sender `Phone Inquiry` (a placeholder, not a name) and "Buyer needs a Call Back Immediately at +91…" in Requirement Details, the only place the caller's number appears (fixture `tradeindia-phone-inquiry`). Both become call leads. IndiaMART's `… Enquiry by Phone on …` emails are calls too (fixture `indiamart-enquiry-by-phone`).
+
 **Inquiry ID.** The "Click here to check inquiry" link has an `ext=` query parameter. It is base64 for `rfi_id=<ID>&amp;section=Inbox#myReply`. In HTML the read-tracking pixel also carries `rfi_id=<ID>`. This ID is TradeIndia's inquiry ID. It lets an email be matched **exactly** to the same inquiry fetched through the TradeIndia API (ADR-009). The placeholder `__RFI_ID__` means there is no ID.
 
 ## Direct inquiries (no portal)

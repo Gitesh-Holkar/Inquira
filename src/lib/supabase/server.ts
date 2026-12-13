@@ -1,14 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { env, supabaseKeys } from "@/lib/env";
 
 export function supabaseConfigured() {
-  return !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  return !!(env().NEXT_PUBLIC_SUPABASE_URL && supabaseKeys().publishable);
 }
 
 /** Supabase client bound to the request cookies (Server Components, actions, route handlers). */
 export async function supabaseServer() {
   const store = await cookies();
-  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  return createServerClient(env().NEXT_PUBLIC_SUPABASE_URL!, supabaseKeys().publishable!, {
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {

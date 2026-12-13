@@ -20,7 +20,7 @@ export function StatusBadge({ status }: { status: LeadStatus }) {
 
 const CHANNEL_SUFFIX: Record<string, string> = {
   indiamart_buylead: " · Buy lead", tradeindia_api: " · API",
-  indiamart_api_w: " · API", indiamart_api_b: " · Buy lead (API)", indiamart_api_p: " · Call", indiamart_api_biz: " · Catalogue view", indiamart_api_wa: " · WhatsApp",
+  indiamart_api_w: " · API", indiamart_api_b: " · Buy lead (API)", indiamart_api_p: " · API", indiamart_api_biz: " · Catalogue view", indiamart_api_wa: " · WhatsApp",
 };
 
 export function SourceBadge({ source, channel }: { source: LeadSource; channel?: string | null }) {

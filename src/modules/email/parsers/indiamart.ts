@@ -138,6 +138,8 @@ function parseEnquiry(m: EmailInput): ParseResult | null {
       productText: clean(product), quantityText: clean(req["Quantity"]), message: reqMessage(req),
     },
     extras,
+    // "<Product> Enquiry by Phone on <date> at <time>": the buyer called the company's IndiaMART number.
+    ...(/ Enquiry by Phone on /i.test(m.subject) ? { call: true } : {}),
   };
 }
 

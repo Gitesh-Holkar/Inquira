@@ -70,7 +70,24 @@ export const leads = app.table("leads", {
   gmailMessageId: text(),
   /** Other refs for the same inquiry (e.g. the notification email that duplicated an API lead). */
   alternateRefs: jsonb().$type<{ source: string; ref: string; method: string }[]>().notNull().default([]),
+  /** Unused: assigning leads is not wanted (owner, 28 Nov 2026). `handledBy` records who dealt with a lead instead. */
   assignedTo: uuid(),
+  /**
+   * A phone call to the company (the Calls tab, owner's request of 13 Dec 2026): IndiaMART's call leads (API type P,
+   * "Enquiry by Phone" emails) and TradeIndia's ("Call from …" and "Phone Inquiry" emails, or the API).
+   */
+  isCall: boolean().notNull().default(false),
+  /** How long the call lasted (IndiaMART's API only); 0 = missed, null = not known. */
+  callDurationSeconds: integer(),
+  /** The company's number that took the call (IndiaMART's API only), E.164; matched to a member's phone. */
+  callReceiverPhone: text(),
+  /** Who dealt with this lead (a member's user id): set by a person, or from the number that took the call. Not an assignment. */
+  handledBy: uuid(),
+  /** A person's one-line summary, like the Remark column of the team's sheet. */
+  remark: text(),
+  /** What was ordered, when the lead converted: kg and ₹ per kg (the value is their product). Entered by a person. */
+  orderVolumeKg: numeric({ precision: 14, scale: 3 }),
+  orderRatePerKg: numeric({ precision: 12, scale: 2 }),
 }, (t) => [
   uniqueIndex("leads_org_source_ref_uq").on(t.orgId, t.source, t.sourceRef),
   index("leads_org_status_idx").on(t.orgId, t.status, t.receivedAt),
@@ -81,6 +98,7 @@ export const leads = app.table("leads", {
   index("leads_org_understood_idx").on(t.orgId, t.understoodAt),
   index("leads_org_score_idx").on(t.orgId, t.score, t.receivedAt),
   index("leads_org_replied_idx").on(t.orgId, t.repliedAt),
+  index("leads_org_call_idx").on(t.orgId, t.isCall, t.receivedAt),
 ]);
 
 export const leadNotes = app.table("lead_notes", {

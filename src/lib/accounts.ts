@@ -4,7 +4,8 @@
  * with "Forgot password? / First time here?" on the sign-in page.
  *
  * - Supabase sign-in: the Supabase Auth admin API with the service role key (server only, never sent
- *   to a browser). Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+ *   to a browser). Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY (or, until it is set, the legacy
+ *   SUPABASE_SERVICE_ROLE_KEY; see `supabaseKeys`).
  * - Local sign-in (AUTH_MODE=local): the local auth.users table; the person sets a password with a
  *   one-time link the Members screen shows (src/lib/local-auth.ts).
  * - Development sign-in (local development only): the same table, no password.
@@ -13,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { AppError } from "./errors";
-import { env, isDevAuth, isLocalAuth } from "./env";
+import { env, isDevAuth, isLocalAuth, supabaseKeyHeaders, supabaseKeys } from "./env";
 
 export type AccountKind = "supabase" | "local" | "dev";
 export type AccountDirectory = { kind: AccountKind; findOrCreate(email: string): Promise<{ id: string; created: boolean }> };
@@ -23,11 +24,11 @@ export type AccountDirectory = { kind: AccountKind; findOrCreate(email: string):
  * Pages through the admin user list (200 a page, up to 4,000 users) before creating.
  */
 export async function findOrCreateSupabaseUser(cfg: { url: string; serviceKey: string }, email: string, f: typeof fetch = fetch): Promise<{ id: string; created: boolean }> {
-  const headers = { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}`, "Content-Type": "application/json" };
+  const headers = { ...supabaseKeyHeaders(cfg.serviceKey), "Content-Type": "application/json" };
   const base = cfg.url.replace(/\/$/, "");
   for (let page = 1; page <= 20; page++) {
     const res = await f(`${base}/auth/v1/admin/users?page=${page}&per_page=200`, { headers });
-    if (!res.ok) throw new AppError("INTEGRATION", `Supabase Auth could not list users (${res.status}). Check SUPABASE_SERVICE_ROLE_KEY.`);
+    if (!res.ok) throw new AppError("INTEGRATION", `Supabase Auth could not list users (${res.status}). Check SUPABASE_SECRET_KEY.`);
     const body = (await res.json()) as { users: { id: string; email?: string }[] };
     const hit = body.users.find((u) => u.email?.toLowerCase() === email);
     if (hit) return { id: hit.id, created: false };
@@ -43,7 +44,7 @@ export function accountKind(): AccountKind | null {
   if (isLocalAuth()) return "local";
   if (isDevAuth()) return "dev";
   const e = env();
-  return e.NEXT_PUBLIC_SUPABASE_URL && e.SUPABASE_SERVICE_ROLE_KEY ? "supabase" : null;
+  return e.NEXT_PUBLIC_SUPABASE_URL && supabaseKeys(e).secret ? "supabase" : null;
 }
 
 export function accountDirectory(deps: { fetchImpl?: typeof fetch } = {}): AccountDirectory | null {
@@ -63,7 +64,7 @@ export function accountDirectory(deps: { fetchImpl?: typeof fetch } = {}): Accou
   }
   if (kind === "supabase") {
     const e = env();
-    return { kind, findOrCreate: (email) => findOrCreateSupabaseUser({ url: e.NEXT_PUBLIC_SUPABASE_URL!, serviceKey: e.SUPABASE_SERVICE_ROLE_KEY! }, email, deps.fetchImpl) };
+    return { kind, findOrCreate: (email) => findOrCreateSupabaseUser({ url: e.NEXT_PUBLIC_SUPABASE_URL!, serviceKey: supabaseKeys(e).secret! }, email, deps.fetchImpl) };
   }
   return null;
 }

@@ -61,6 +61,8 @@ export const memberships = app.table("memberships", {
   revoked: text().array().notNull().default([]),
   email: text().notNull(),
   displayName: text(),
+  /** The member's work phone (E.164): an IndiaMART call answered on this number shows them as "Handled by". */
+  phone: text(),
   /** The bell shows notifications newer than this (G-OUT-9: the team is told once). */
   notificationsSeenAt: timestamp({ withTimezone: true }),
 }, (t) => [

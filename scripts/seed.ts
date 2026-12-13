@@ -4,7 +4,7 @@
  * Company data comes from one folder, SEED_DIR (default below). SEED_ORG_NAME overrides the name in
  * that folder's settings.json.
  * Owner account:
- *   - With NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY: created (or found) in Supabase Auth.
+ *   - With NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY (or the legacy SUPABASE_SERVICE_ROLE_KEY): created (or found) in Supabase Auth.
  *     Set a password via "Forgot password" on the login page (see docs/SETUP.md §4).
  *   - Otherwise (local dev): a row in the local auth.users shim.
  *   - SEED_OWNER_USER_ID skips account creation and just uses that id.
@@ -15,6 +15,7 @@ import postgres from "postgres";
 import { closeDb } from "@/db/client";
 import { seed } from "@/server/seed";
 import { findOrCreateSupabaseUser } from "@/lib/accounts";
+import { supabaseKeys } from "@/lib/env";
 
 /** Accepts "you@x.com", "<you@x.com>" or "Name <you@x.com>" (people paste all three). */
 export function parseOwnerEmail(raw: string | undefined): string | null {
@@ -29,7 +30,7 @@ const orgName = process.env.SEED_ORG_NAME || undefined;
 export const seedDir = path.resolve(process.env.SEED_DIR || "seed/example");
 
 export async function ensureSupabaseUser(emailAddr: string): Promise<string> {
-  const r = await findOrCreateSupabaseUser({ url: process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY! }, emailAddr);
+  const r = await findOrCreateSupabaseUser({ url: process.env.NEXT_PUBLIC_SUPABASE_URL!, serviceKey: supabaseKeys().secret! }, emailAddr);
   return r.id;
 }
 
@@ -53,7 +54,7 @@ if (isMain) {
     process.exit(1);
   }
   try {
-    const useSupabase = !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) && process.env.SEED_LOCAL_AUTH !== "1";
+    const useSupabase = !!(process.env.NEXT_PUBLIC_SUPABASE_URL && supabaseKeys().secret) && process.env.SEED_LOCAL_AUTH !== "1";
     const ownerUserId = process.env.SEED_OWNER_USER_ID ?? (useSupabase ? await ensureSupabaseUser(email) : await ensureLocalUser(email));
     console.log(`Owner: ${maskEmail(email)} (${useSupabase ? "Supabase Auth" : "local"} user ${ownerUserId})`);
     await seed({ orgName, ownerUserId, ownerEmail: email, seedDir, log: (s) => console.log(s) });
