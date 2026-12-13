@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatPhone, normalizeEmail, toE164, whatsappUrl } from "./phone";
 import { addDays, formatDate, formatDateTime, formatINR, formatRelative, todayIST } from "./format";
 import { decryptJson, encryptJson, randomToken, sha256 } from "./crypto";
+import { isStaleVersion } from "./stale-version";
 
 describe("phone", () => {
   it.each([
@@ -58,5 +59,16 @@ describe("crypto", () => {
     const t = randomToken("inq_mcp");
     expect(t).toMatch(/^inq_mcp_[A-Za-z0-9_-]{43}$/);
     expect(sha256("a")).toHaveLength(64);
+  });
+});
+
+describe("stale version", () => {
+  // Regression (13 Dec 2026): saving the Gmail client from a page opened before an update showed "This page couldn't load".
+  it("recognises a page from an older version, and nothing else", () => {
+    expect(isStaleVersion(new Error("Server action not found."))).toBe(true);
+    expect(isStaleVersion(new Error("An unexpected response was received from the server."))).toBe(true);
+    expect(isStaleVersion(new Error("Failed to find Server Action \"abc\". This request might be from an older or newer deployment."))).toBe(true);
+    expect(isStaleVersion(new Error("Database connection lost"))).toBe(false);
+    expect(isStaleVersion(undefined)).toBe(false);
   });
 });

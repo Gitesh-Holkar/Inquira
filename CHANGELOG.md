@@ -4,6 +4,9 @@ What a user or an operator would notice, newest first. Internal refactors are no
 
 ## Unreleased
 
+### 13 Dec 2026 — Clearer message after an update
+- A page opened before Inquira was updated could not save (for example **Save OAuth client** on Settings → Gmail) and showed "This page couldn't load". It now says **"Inquira was updated while this page was open"** with a **Reload the page** button; reload and do it again.
+
 ### 13 Dec 2026 — Calls tab, the team's sheet on every lead, Supabase's new keys
 - **Leads → Calls**: every phone call from IndiaMART and TradeIndia, newest first, replied or not. From IndiaMART's API it shows how long the call lasted (or **Missed call**) and which of your numbers took it.
 - **TradeIndia call emails are now leads**: "Inquiry through tradeindia.com mobile website. Call from +91…" and "Check Inquiry for … from Phone Inquiry" used to wait in Review (no buyer details Inquira could read). They now become leads with the caller's number. "Phone Inquiry" is no longer shown as the buyer's name. The ones already waiting in Review are read again by themselves within 10 minutes and move to Leads → Calls (no automatic reply is prepared for old calls).
