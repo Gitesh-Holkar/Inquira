@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { toE164 } from "@/lib/phone";
 import { classifyEmail } from "./classify";
 import { extractRfiId } from "./parsers/tradeindia";
-import { parseInlineKv, splitBuyleadIdentity } from "./parsers/indiamart";
+import { companyAndLocation, parseInlineKv, splitBuyleadIdentity } from "./parsers/indiamart";
 import { htmlToText, parseIndianLocation } from "./parsers/text";
 import type { EmailInput } from "./parsers/types";
 
@@ -71,6 +71,21 @@ describe("email fixtures (anonymised, from docs/EMAIL_FORMATS.md)", () => {
 });
 
 describe("parser helpers", () => {
+  it("splits the December 2026 IndiaMART address line into company, city, state and country", () => {
+    expect(companyAndLocation("Sample Polymers, Kanpur, Uttar Pradesh, India")).toEqual({ company: "Sample Polymers", city: "Kanpur", state: "Uttar Pradesh", country: "India" });
+    // A street address between the company and the city; an empty part; a PIN code after the city.
+    expect(companyAndLocation("Sample Traders (GST verified by IndiaMART), 4,Ring Road,, Surat - 395002, Gujarat, India"))
+      .toEqual({ company: "Sample Traders", city: "Surat", state: "Gujarat", country: "India" });
+    // No company: just the place; or a street address first.
+    expect(companyAndLocation("Indore, Madhya Pradesh, India")).toEqual({ company: null, city: "Indore", state: "Madhya Pradesh", country: "India" });
+    expect(companyAndLocation("12, MG Road, Pune - 411001, Maharashtra, India")).toMatchObject({ company: null, city: "Pune" });
+    // Abroad: the city before the country; a lone country.
+    expect(companyAndLocation("Sample Trading LLC, Dubai, United Arab Emirates")).toEqual({ company: "Sample Trading LLC", city: "Dubai", state: null, country: "United Arab Emirates" });
+    expect(companyAndLocation("Nepal")).toEqual({ company: null, city: null, state: null, country: "Nepal" });
+    // A lone place that is not a country is a city.
+    expect(companyAndLocation("Kanpur")).toEqual({ company: null, city: "Kanpur", state: null, country: null });
+    expect(companyAndLocation(null)).toEqual({ company: null, city: null, state: null, country: null });
+  });
   it("decodes the TradeIndia rfi_id from the ext= parameter and the tracking pixel", () => {
     const ext = Buffer.from("rfi_id=843281891&amp;section=Inbox#myReply").toString("base64");
     expect(extractRfiId(`http://x/y?id=1&ext=${ext})`)).toBe("843281891");

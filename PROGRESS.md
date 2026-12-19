@@ -3,11 +3,11 @@
 **Resume prompt** (use this if a session is interrupted):
 > Continue Inquira in this repository only. Read `AGENTS.md`, then this file and `QUESTIONS.md`, then `docs/INDEX.md`. Work on the first milestone below that is not done. The goal is `docs/GOAL.md`.
 
-## Current state (22 Nov 2026)
+## Current state (19 Dec 2026)
 
 - **Goal:** `docs/GOAL.md` (requirement IDs `G-…`). **Rules:** `AGENTS.md`. **Where things are:** `docs/INDEX.md`, `docs/CODEMAP.md`.
 - **Built:** every milestone M0 to M8 that does not wait on the owner. The owner asked on 22 Nov 2026 to finish the whole app first and keep only what needs his input; that list is "What only the owner can do" below.
-- **Live site:** deployed on Vercel from this branch; sign-in is on. Every migration up to `0017` is applied to the live database. The live site still has the September rates until the owner imports the November list (item 4 below).
+- **Live site:** deployed on Vercel from this branch; sign-in is on. Every migration up to `0018` is applied to the live database. The owner imported the November price list and connected Gmail and IndiaMART (13 Dec 2026).
 - **Sending:** the Outbox runs in **shadow** mode: a person sends every message.
 - **Next for an agent:** nothing is open that does not need the owner. When he answers an item below, do that item (for example the licence file, assisted mode, the orders phase once samples arrive).
 
@@ -41,6 +41,12 @@ Work in order, one at a time. Stop at every **OWNER GATE**.
 | M7 | Outbound pipeline: hold rules, modes, sending (**OWNER GATE**: stays in `shadow`) | G-TPL-*, G-OUT-1 to G-OUT-7, G-OUT-9, G-OUT-10, G-CNV-2, G-CNV-3, G-FUP-1 | **Built 22 Nov 2026** (ADR-032), in shadow mode. OWNER GATE: two weeks of drafts that need few edits, then the owner may switch to assisted (Q-022). Not built: WhatsApp Cloud API (G-OUT-8, needs the owner's cost approval) |
 | M8 | Operations: follow-ups, time to first reply, members screen, backups | G-FUP-1, G-RPT-*, G-PLT-2, G-PLT-7 | **Built 22 Nov 2026.** Follow-ups came with M7 and the members screen on 17 Nov. Dashboard "Last 7 days" with time to first reply; daily summary email (off until switched on); nightly backups kept 14 days, owner download, restore command, tested restore (`tests/operations.test.ts`, and once by hand into a fresh database: 649 rows, counts matched) (ADR-033) |
 | Later | WhatsApp Cloud API, orders, attendance | G-OUT-8, G-ORD-*, G-ATT-1 | Waits on the owner: the WhatsApp per-message cost (G-OUT-8); proforma samples and the ClearTax template (GOAL phase 5). Attendance is a separate application (G-ATT-1). Conversation replies (G-CNV-2, G-CNV-3) were built in M7 |
+
+## 19 Dec 2026: IndiaMART's new enquiry email layout; TradeIndia's two APIs
+
+- **IndiaMART enquiry emails** (`buyershelpdesk@`) changed layout in December 2026: a "Below are the Buyer details" block, then `Regards`, the name, one address line and `Mobile:` / `Email:`, in the HTML (text part "Dear User") or all on one line in a real text part. Found in the live Review queue: four enquiries of 12 and 13 Dec waited there. `parsers/indiamart.ts` now reads both buyer layouts; the `email.recheck` job files the ones already in Review. Three anonymised fixtures (`indiamart-enquiry-buyer-details-*`), `companyAndLocation` unit tests, a recheck regression test in `tests/indiamart.test.ts`. Checked by hand against the four real emails (not committed): all four became enquiries with high confidence.
+- **TradeIndia**: the owner's account shows two APIs. Inquira uses **My Inquiry API** (`my_inquiry.html`); its parameters match what was built. **My Buy Trade Leads API** (`my_buy_leads.html`) is not used: Q-023.
+- Seen in the Review queue on 19 Dec: its newest email is from 13 Dec although Gmail has enquiries after it. Not verified (this session has no database access): if Settings → Integrations → Gmail shows no sync since 13 Dec, the 10-minute scheduler (`docs/SETUP.md` §8) is the first thing to check.
 
 ## 13 Dec 2026: Calls tab, the team's sheet on leads, Supabase's new keys (owner's request)
 
@@ -122,7 +128,8 @@ Every service, screen and setting was checked against the rule in `AGENTS.md` se
 5. Settings → Members → **Phone**: each person's work phone that IndiaMART calls ring on, so Leads → Calls shows who answered.
 
 **Connections and keys**
-6. IndiaMART: Settings → IndiaMART → **Create push address**, paste it in IndiaMART's Push API page (Other, "Inquira"), confirm the OTP, press Test (`docs/SETUP.md` section 6a). Your Push key is not needed. The Pull key is optional. Then compare one lead with IndiaMART (Q-019).
+6. IndiaMART (connected by the owner, 13 Dec 2026): compare one lead in Inquira with the same lead in IndiaMART's Lead Manager (Q-019).
+6a. TradeIndia: Settings → Integrations → TradeIndia, paste the **User ID**, **Profile ID** and **Key** from TradeIndia's **My Inquiry API** page (not the Buy Trade Leads page), **Save credentials**, **Test connection** (`docs/SETUP.md` section 6). Then answer Q-023.
 7. AI: a Gemini key for Basic AI (`docs/SETUP.md` section 6b, Q-020). Optional: a Claude API key for Advanced.
 8. GitHub → the repository → Settings → Security: turn on **Private vulnerability reporting**, so `SECURITY.md`'s "Report a vulnerability" button works (an agent may not change repository settings).
 

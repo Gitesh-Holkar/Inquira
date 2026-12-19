@@ -2,12 +2,17 @@
  * IndiaMART Lead Manager APIs (GOAL G-SRC-1, G-SRC-2, G-SRC-6, G-SRC-7, G-SRC-8), against a fake IndiaMART.
  * Field names and formats follow help.indiamart.com (checked 18 Nov 2026); all buyer data here is invented.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, getDb, withSystemTx } from "@/db/client";
 import { resetEnvCache } from "@/lib/env";
 import { auditLogs, integrations, syncRuns } from "@/modules/core/schema";
 import { leads } from "@/modules/leads/schema";
+import { emailMessages } from "@/modules/email/schema";
+import { recheckReviewQueueInternal } from "@/modules/email/service";
+import { htmlToText } from "@/modules/email/parsers/text";
 import { arrivalRoutesInternal, upsertLeadInternal } from "@/modules/leads/service";
 import { indiaMartTime } from "@/modules/sources/indiamart/client";
 import { normalizeIndiaMart } from "@/modules/sources/indiamart/normalize";
@@ -263,5 +268,29 @@ describe("one lead, one record; API versus email (G-SRC-6, G-SRC-7, G-SRC-8)", (
 
     const [im] = await withSystemTx((tx) => arrivalRoutesInternal(tx, org.id, startOfTodayIST()));
     expect(im).toEqual({ portal: "indiamart", total: 3, api: 2, email: 2, onlyApi: 1, onlyEmail: 1 });
+  });
+});
+
+describe("enquiry emails in IndiaMART's December 2026 layout", () => {
+  it("one already waiting in Review becomes a lead when read again; a second pass changes nothing", async () => {
+    const { org } = await setupOrgWithUser("owner");
+    const sys = systemCtx(org.id);
+    const f = JSON.parse(readFileSync(path.join(process.cwd(), "fixtures/emails/indiamart-enquiry-buyer-details-html.json"), "utf8"));
+    // Stored as sync stores it: the text part ("Dear User") is unreadable, so the HTML's text is kept, with the HTML.
+    // Before the December 2026 reader existed, such an email waited in Review.
+    await getDb().insert(emailMessages).values({
+      orgId: org.id, gmailMessageId: "im-dec-1", gmailThreadId: "t-im-dec-1", fromEmail: "buyershelpdesk@indiamart.com", fromName: "Rohan Mehta",
+      toEmails: ["sales@seller.example"], ccEmails: [], subject: f.subject, bodyText: htmlToText(f.html), bodyHtml: f.html, labelIds: ["INBOX"],
+      receivedAt: new Date(f.date), classification: "needs_review", classificationReason: "Unrecognised portal format", classifiedBy: "system", createdBy: "system:test",
+    });
+    expect(await withSystemTx((tx) => recheckReviewQueueInternal(tx, sys))).toMatchObject({ checked: 1, filed: 1, leads: 1 });
+    const [mail] = await getDb().select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "im-dec-1"));
+    expect(mail).toMatchObject({ classification: "inquiry", parserFormat: "indiamart.enquiry" });
+    const [l] = await getDb().select().from(leads).where(eq(leads.id, mail!.leadId!));
+    expect(l).toMatchObject({
+      source: "indiamart", contactName: "Rohan Mehta", companyName: "Sample Polymers", phone: "+919000001601", email: "rohan.mehta@example.com",
+      city: "Kanpur", productText: "Dextrin Powder", isCall: false,
+    });
+    expect(await withSystemTx((tx) => recheckReviewQueueInternal(tx, sys))).toMatchObject({ checked: 0, filed: 0, leads: 0 });
   });
 });

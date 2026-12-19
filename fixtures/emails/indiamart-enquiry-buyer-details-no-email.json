@@ -1,0 +1,34 @@
+{
+  "_anonymised": true,
+  "id": "indiamart-enquiry-buyer-details-no-email",
+  "format": "indiamart.enquiry",
+  "from": "Neha <buyershelpdesk@indiamart.com>",
+  "to": [
+    "sales@seller.example"
+  ],
+  "cc": [],
+  "subject": "Enquiry for Potato Starch Powder from Neha",
+  "date": "2026-12-12T07:02:56Z",
+  "text": "Dear User",
+  "html": "<!doctype html><html><head><title>Enquiry for Potato Starch Powder</title></head>\n<body><table width=\"100%\"><tr><td><a href=\"https://m.indiamart.com/app\">Download App</a></td></tr></table>\n<table><tr><td>\n<p>Hi <span style=\"font-weight:700\">Ravi Kumar</span> ,</p>\n<p>I received your company details from IndiaMART while searching for<br><b>Potato Starch Powder</b> .</p>\n</td></tr></table>\n<table><tbody>\n<tr><td colspan=\"3\"><strong>Below are the requirement details :</strong></td></tr>\n<tr><td>Quantity</td><td>:</td><td>2 kg</td></tr>\n<tr><td>Grade</td><td>:</td><td>Food Grade</td></tr>\n<tr><td>Application</td><td>:</td><td>Food Processing</td></tr>\n<tr><td>Probable Order Value</td><td>:</td><td>Rs. 90 - 100</td></tr>\n</tbody></table>\n<div><a href=\"https://m.indiamart.com/call\">Call</a></div>\n<div><a href=\"https://m.indiamart.com/messages\">Chat</a></div>\n<table><tbody>\n<tr><td colspan=\"3\"><strong>Below are the Buyer details :</strong></td></tr>\n<tr><td>Requirements till now</td><td>:</td><td>0</td></tr>\n<tr><td colspan=\"3\">Products enquired by the buyer :</td></tr>\n<tr><td colspan=\"3\"><div>Potato Starch Powder</div><div>&#8377; 50 / Kg</div></td></tr>\n</tbody></table>\n<table><tbody>\n<tr><td>Regards</td></tr>\n<tr><td><span style=\"font-weight:700\">Neha</span></td></tr>\n<tr><td><span>Indore, Madhya Pradesh, India</span></td></tr>\n<tr><td>Mobile: <a href=\"tel:+91-9000001602\">+91-9000001602</a></td></tr>\n</tbody></table>\n<table><tr><td><a href=\"https://help.indiamart.com/\">Need Help?</a></td></tr><tr><td>|</td></tr><tr><td><a href=\"https://help.indiamart.com/contact-us/\">Contact Us</a></td></tr></table>\n<p>If you'd like to unsubscribe and stop receiving these emails <a href=\"https://www.indiamart.com/unsubscribe\">click here</a> .</p>\n</body></html>",
+  "expected": {
+    "classification": "inquiry",
+    "source": "indiamart",
+    "kind": "enquiry",
+    "contact_name": "Neha",
+    "company": null,
+    "phone": "+919000001602",
+    "email": null,
+    "city": "Indore",
+    "state": "Madhya Pradesh",
+    "country": "India",
+    "product": "Potato Starch Powder",
+    "quantity": "2 kg",
+    "international": false,
+    "message_contains": "Application: Food Processing",
+    "extras": {
+      "Requirements till date": "0",
+      "Products enquired": "Potato Starch Powder ₹ 50 / Kg"
+    }
+  }
+}

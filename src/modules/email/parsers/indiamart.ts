@@ -15,8 +15,17 @@ const REQ_KEYS = [
   "Quantity", "Quantity Unit", "Packaging Size", "Packaging Type", "Pack Size", "Pack Type", "Protein Form", "Protein Content %", "Protein Content",
   "Organic Status", "Probable Order Value", "Probable Requirement Type", "Grade", "Application", "Usage/Application", "Type",
   "Type of Requirement", "Purity", "Form", "Physical Form", "Color", "Brand", "Shelf Life", "Buyer Filled Details", "Packaging",
-  "I want this for", "Net Quantity",
+  "I want this for", "Net Quantity", "Protein Type", "Solubility", "Certification", "Delivery Timeline", "Purchase Frequency",
+  "Payment Terms", "Buyer Profile", "Additional Details",
 ];
+
+/** Labels of the "Below are the Buyer details" block (IndiaMART enquiries since December 2026). */
+const BUYER_KEYS = ["Products of Interest", "Products enquired by the buyer", "Requirements till now", "Sells", "Member since"];
+/** Kept under the names the older layout's extras use, so a buyer reads the same whichever layout brought them. */
+const BUYER_EXTRA_NAMES: Record<string, string> = {
+  "Products of Interest": "Interested Products", "Requirements till now": "Requirements till date", "Sells": "Deals in",
+  "Products enquired by the buyer": "Products enquired", "Member since": "Member since",
+};
 
 /** IndiaMART's HTML layout prints each value twice ("Food Grade Food Grade"); keep one copy. */
 function undouble(v: string): string {
@@ -30,9 +39,9 @@ function undouble(v: string): string {
  * "Quantity : 25 Kg Protein Form : Concentrate ..." → { Quantity: "25 Kg", "Protein Form": "Concentrate", ... }.
  * Each value ends at the next known label. Trailing "Attachment 1 Attachment 2" markers are not part of a value.
  */
-export function parseInlineKv(s: string): Record<string, string> {
+export function parseInlineKv(s: string, labels: readonly string[] = REQ_KEYS): Record<string, string> {
   const text = s.replace(/\s*\bAttachment \d+\b.*$/i, "");
-  const keys = [...REQ_KEYS].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\/%]/g, "\\$&"));
+  const keys = [...labels].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\/%]/g, "\\$&"));
   const re = new RegExp(`(?:^|\\s)(${keys.join("|")})\\s*:\\s*`, "g");
   const out: Record<string, string> = {};
   const hits = [...text.matchAll(re)];
@@ -50,7 +59,7 @@ function parseRequirementLines(ls: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i]!;
-    if (/^(call|chat|regards,?)$/i.test(l)) break;
+    if (/^(call|chat|regards,?)$/i.test(l) || /^Below are the Buyer details\b/i.test(l)) break;
     if (ls[i + 1] === ":" && ls[i + 2] !== undefined) {
       out[l] = ls[i + 2]!;
       i += 2;
@@ -65,6 +74,123 @@ function parseRequirementLines(ls: string[]): Record<string, string> {
 function reqMessage(req: Record<string, string>): string | null {
   const parts = Object.entries(req).map(([k, v]) => `${k}: ${v}`);
   return parts.length ? parts.join("; ") : null;
+}
+
+type Buyer = {
+  contactName: string | null; companyName: string | null; phone: string | null; email: string | null;
+  loc: { city: string | null; state: string | null; country: string | null }; extras: Record<string, string>;
+};
+
+/** The older layout: "Regards,", the name and company, "Click to call:" and the number, "Email:", the place, extras. */
+function clickToCallBuyer(ls: string[]): Buyer | null {
+  const regIdx = ls.findIndex((l) => /^Regards,?$/i.test(l));
+  const callIdx = ls.findIndex((l, i) => i > regIdx && /^Click to call:?/i.test(l));
+  const addlIdx = ls.findIndex((l, i) => i > regIdx && /^Additional details about me:?/i.test(l));
+  if (regIdx < 0 || callIdx < 0) return null;
+
+  const who = ls.slice(regIdx + 1, callIdx);
+  const contactName = clean(who[0]);
+  const companyName = clean(who.slice(1).join(" ").replace(/\(GST verified by IndiaMART\)/i, ""));
+  const afterCall = ls.slice(callIdx, addlIdx > 0 ? addlIdx : undefined);
+  const phone = afterCall.join(" ").match(/\+?\d[\d\s-]{7,}\d/)?.[0] ?? null;
+  const emailLine = afterCall.findIndex((l) => /^Email:?/i.test(l));
+  let email: string | null = null;
+  let locLine: string | null = null;
+  if (emailLine >= 0) {
+    const inline = afterCall[emailLine]!.replace(/^Email:?\s*/i, "");
+    email = clean(inline && inline.includes("@") ? inline : afterCall[emailLine + 1] ?? null);
+    if (email && !email.includes("@")) email = null;
+    const rest = afterCall.slice(emailLine + (inline && inline.includes("@") ? 1 : 2)).filter((l) => !/^\(Please call buyer/i.test(l));
+    locLine = rest[rest.length - 1] ?? null;
+  }
+
+  const extras: Record<string, string> = {};
+  for (const l of ls.slice(addlIdx > 0 ? addlIdx + 1 : ls.length)) {
+    const kv = l.match(/^(Interested Products|Requirements till date|Member since)\s*:\s*(.+)$/i);
+    if (kv) extras[kv[1]!] = kv[2]!;
+    else if (/^I deal in/i.test(l)) extras["Deals in"] = l.replace(/^I deal in\s*/i, "");
+  }
+  return { contactName, companyName, phone, email, loc: parseIndianLocation(locLine), extras };
+}
+
+/**
+ * The address line of the December 2026 layout: "Sample Polymers, Kanpur, Uttar Pradesh, India" → company, city, state,
+ * country. What is left before the city is the company and street address; its first part is the company, unless it
+ * starts with a number (a street address). A lone word that is not a country is a city, never a foreign country.
+ */
+export function companyAndLocation(address: string | null): { company: string | null; city: string | null; state: string | null; country: string | null } {
+  const none = { company: null, city: null, state: null, country: null };
+  if (!address) return none;
+  const text = address.replace(/\(GST verified by IndiaMART\)/i, " ");
+  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return none;
+  const last = parts[parts.length - 1]!;
+  const foreign = FOREIGN_COUNTRIES.find((c) => c.toLowerCase() === last.toLowerCase());
+  let loc: { city: string | null; state: string | null; country: string | null };
+  let used: number;
+  if (foreign) {
+    const city = parts.length > 1 ? parts[parts.length - 2]!.replace(/\s*-\s*\d{4,6}\s*$/, "").trim() || null : null;
+    loc = { city, state: null, country: foreign };
+    used = parts.length > 1 ? 2 : 1;
+  } else if (parts.length === 1 && !/^india$/i.test(last)) {
+    const asState = parseIndianLocation(last);
+    loc = asState.state ? asState : { city: last.replace(/\s*-\s*\d{6}\s*$/, "").trim() || null, state: null, country: null };
+    used = 1;
+  } else {
+    loc = parseIndianLocation(text);
+    used = (/^india$/i.test(last) ? 1 : 0) + (loc.state ? 1 : 0) + (loc.city ? 1 : 0);
+  }
+  const rest = parts.slice(0, Math.max(0, parts.length - used));
+  const company = rest.length && !/^\d/.test(rest[0]!) ? clean(rest[0]) : null;
+  return { company, ...loc };
+}
+
+/**
+ * IndiaMART's enquiry layout since December 2026 (buyershelpdesk@): after the requirement details come "Below are
+ * the Buyer details :" (products of interest, requirements till now), then "Regards", the buyer's name, "Company,
+ * address, City, State, India", "Mobile: +91-…" and "Email: … ✓". The HTML gives each its own line (its text part
+ * is just "Dear User"); an email that has a real text part puts everything after "Regards" on one line, where the
+ * subject's "from <name>" tells the name from the company.
+ */
+function buyerDetailsBuyer(ls: string[], knownName: string | null): Buyer | null {
+  const regIdx = ls.findIndex((l) => /^Regards\b/i.test(l));
+  if (regIdx < 0) return null;
+  const endIdx = ls.findIndex((l, i) => i > regIdx && /^(Need Help\?|If you'd like to unsubscribe)/i.test(l));
+  const block = ls.slice(regIdx, endIdx > 0 ? endIdx : undefined);
+  const joined = block.join(" ");
+  // Only this layout: it labels the number "Mobile:" or has the buyer details block (the older one says "Click to call:").
+  if (!/\bMobile\s*:/i.test(joined) && !ls.some((l) => /^Below are the Buyer details\b/i.test(l))) return null;
+  const phone = clean(joined.match(/\bMobile\s*:\s*(\+?\d[\d\s-]{7,}\d)/i)?.[1]);
+  const email = clean(joined.match(/\bEmail\s*:\s*([^\s✓]+@[^\s✓]+?)[.,;]?(?=\s|✓|$)/i)?.[1]);
+  if (!phone && !email) return null;
+
+  let name: string | null;
+  let address: string | null;
+  if (/^Regards,?$/i.test(block[0]!)) {
+    // From the HTML: the name, then the address line, before "Mobile:" and "Email:".
+    const contactAt = block.findIndex((l) => /^(Mobile|Email)\s*:/i.test(l));
+    const before = block.slice(1, contactAt > 0 ? contactAt : undefined);
+    name = clean(before[0]);
+    address = clean(before.slice(1).join(", "));
+  } else {
+    // From the text part: "Regards <name> <company>, <address>, City, State, India Mobile: … Email: …".
+    const identity = block[0]!.replace(/^Regards,?\s*/i, "").replace(/\s*\b(Mobile|Email)\s*:.*$/i, "").trim();
+    const known = knownName?.trim() ?? "";
+    const startsWithName = !!known && identity.toLowerCase().startsWith(known.toLowerCase()) && (identity.length === known.length || /[\s,]/.test(identity[known.length]!));
+    name = startsWithName ? known : null;
+    address = clean(startsWithName ? identity.slice(known.length).replace(/^[\s,]+/, "") : identity);
+  }
+  const { company, ...loc } = companyAndLocation(address);
+
+  const extras: Record<string, string> = {};
+  const detIdx = ls.findIndex((l, i) => i < regIdx && /^Below are the Buyer details\b/i.test(l));
+  if (detIdx >= 0) {
+    const text = [ls[detIdx]!.replace(/^Below are the Buyer details\s*:?\s*/i, ""), ...ls.slice(detIdx + 1, regIdx)].join(" ");
+    for (const [k, v] of Object.entries(parseInlineKv(text, BUYER_KEYS))) {
+      extras[BUYER_EXTRA_NAMES[k] ?? k] = k === "Requirements till now" ? v.match(/^\d+/)?.[0] ?? v : v;
+    }
+  }
+  return { contactName: name, companyName: company, phone, email, loc, extras };
 }
 
 function parseEnquiry(m: EmailInput): ParseResult | null {
@@ -91,39 +217,24 @@ function parseEnquiry(m: EmailInput): ParseResult | null {
     ?? joined.match(/from IndiaMART while searching for (.+?)\s*\.(?:\s|$)/)?.[1];
   if (bodyProduct) product = bodyProduct.trim();
 
-  const reqStart = ls.findIndex((l) => /^Below are (?:my requirements|the requirement details)\s*:?$/i.test(l));
-  const req = reqStart >= 0 ? parseRequirementLines(ls.slice(reqStart + 1)) : {};
-
-  const regIdx = ls.findIndex((l) => /^Regards,?$/i.test(l));
-  const callIdx = ls.findIndex((l, i) => i > regIdx && /^Click to call:?/i.test(l));
-  const addlIdx = ls.findIndex((l, i) => i > regIdx && /^Additional details about me:?/i.test(l));
-  if (regIdx < 0 || callIdx < 0) return null;
-
-  const who = ls.slice(regIdx + 1, callIdx);
-  const contactName = clean(who[0]);
-  const companyName = clean(who.slice(1).join(" ").replace(/\(GST verified by IndiaMART\)/i, ""));
-  const afterCall = ls.slice(callIdx, addlIdx > 0 ? addlIdx : undefined);
-  const phone = afterCall.join(" ").match(/\+?\d[\d\s-]{7,}\d/)?.[0] ?? null;
-  const emailLine = afterCall.findIndex((l) => /^Email:?/i.test(l));
-  let email: string | null = null;
-  let locLine: string | null = null;
-  if (emailLine >= 0) {
-    const inline = afterCall[emailLine]!.replace(/^Email:?\s*/i, "");
-    email = clean(inline && inline.includes("@") ? inline : afterCall[emailLine + 1] ?? null);
-    if (email && !email.includes("@")) email = null;
-    const rest = afterCall.slice(emailLine + (inline && inline.includes("@") ? 1 : 2)).filter((l) => !/^\(Please call buyer/i.test(l));
-    locLine = rest[rest.length - 1] ?? null;
+  const REQ_HEADING = /^Below are (?:my requirements|the requirement details)\s*:?\s*/i;
+  const reqStart = ls.findIndex((l) => REQ_HEADING.test(l));
+  let req: Record<string, string> = {};
+  if (reqStart >= 0) {
+    // The heading alone, then "Label : value" lines (older emails, and the HTML since December 2026); or every label
+    // and value on the heading's own line (the text part since December 2026).
+    const onLine = ls[reqStart]!.replace(REQ_HEADING, "").trim();
+    req = onLine ? parseInlineKv(onLine) : parseRequirementLines(ls.slice(reqStart + 1));
+    if (onLine && !Object.keys(req).length) req = { Requirement: onLine };
   }
-  const loc = parseIndianLocation(locLine);
+
+  // The subject's "from <name>"; else the sender's display name ("<buyer> <buyershelpdesk@indiamart.com>").
+  const knownName = firstName ?? clean(m.fromName) ?? clean(m.from.match(/^\s*"?([^"<]+?)"?\s*</)?.[1]);
+  const buyer = clickToCallBuyer(ls) ?? buyerDetailsBuyer(ls, knownName);
+  if (!buyer) return null;
+  const { contactName, companyName, phone, email, loc, extras } = buyer;
   if (country) loc.country = country;
   const international = !!loc.country && !/^india$/i.test(loc.country);
-
-  const extras: Record<string, string> = {};
-  for (const l of ls.slice(addlIdx > 0 ? addlIdx + 1 : ls.length)) {
-    const kv = l.match(/^(Interested Products|Requirements till date|Member since)\s*:\s*(.+)$/i);
-    if (kv) extras[kv[1]!] = kv[2]!;
-    else if (/^I deal in/i.test(l)) extras["Deals in"] = l.replace(/^I deal in\s*/i, "");
-  }
 
   return {
     format: "indiamart.enquiry",

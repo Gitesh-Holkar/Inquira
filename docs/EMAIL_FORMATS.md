@@ -31,6 +31,15 @@ Collected in Phase A (29 Sep 2026) using the read-only Gmail connector. I looked
 | `indiamart.reply` (single message) | `buyershelp+reply@indiamart.com` | `Re: Enquiry for <Product> from <Buyer> via IndiaMART` | "You have a new message from <Buyer>, <Company> regarding <Product>". Fixture `indiamart-reply-single-message`. |
 | Ignored: allocation digest | `buyleads@indiamart.com` | `<N> India BuyLeads allocated successfully!` | A daily notice with no buyer. Classified as ignored. Fixture `indiamart-buyleads-allocated`. |
 
+**Enquiry layout since December 2026** (`buyershelpdesk@indiamart.com`, subject `Enquiry for <Product> from <Name>`; the sender's display name is the buyer). Before Inquira read it, these enquiries waited in Review; the `email.recheck` job files the ones already there.
+
+| Variant | Notes |
+|---|---|
+| HTML (most) | The text part is only "Dear User", so the HTML is read. "I received your company details from IndiaMART while searching for `<Product>` ."; `Below are the requirement details :` and `Label : value` rows; **Call**, **Chat**; `Below are the Buyer details :` with `Products of Interest`, `Sells`, `Requirements till now` and sometimes `Products enquired by the buyer :` (a product and its price); then `Regards`, the name, one address line `Company, street…, City - PIN, State, India` (sometimes only `City, State, India`), `Mobile: +91-…` and, if the buyer gave one, `Email: … ✓`. The first part of the address line is the company unless it starts with a number (a street address). Fixtures `indiamart-enquiry-buyer-details-html` and `indiamart-enquiry-buyer-details-no-email`. |
+| Text part | All requirement labels and values on the heading's line (`Quantity : 260 kg Form : Isolate … Payment Terms : Credit required Buyer Profile : … Additional Details : …`; each value ends at the next known label), and everything after `Regards` on one line: `Regards <Name> <Company>, <address>, City, State, India Mobile: +91-… Email: … ✓`. The subject's `from <Name>` tells the name from the company. Fixture `indiamart-enquiry-buyer-details-text`. |
+
+The buyer-details values are kept as extras under the older names: `Interested Products`, `Deals in`, `Requirements till date`, plus `Products enquired`. IndiaMART also sends a **BuyLeads digest** (`buyleads@indiamart.com`, `<Seller>, Connect with Buyers for <Product>`): several Buy Leads with the contacts hidden behind "Contact Buyer". It names no buyer, so it is not a lead; it waits in Review like other unknown portal mail.
+
 There is no stable IndiaMART enquiry ID in these emails, so `source_ref` for IndiaMART email leads is the **Gmail message id** (`gmail:<messageId>`). Dedup across emails then falls back to contact + product + a 48h window (ADR-009).
 
 ## TradeIndia

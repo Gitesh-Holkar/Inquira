@@ -158,7 +158,7 @@ Each module has `schema.ts` (tables), `service.ts` (logic) and sometimes `types.
 | `reconciliationInternal` / `getReconciliation` | "X received, Y classified, Z pending" numbers. |
 | `ignoredSinceInternal` | Emails set aside since a time (report numbers). |
 | `senderDomain`, `getMessageMetaInternal` | Helpers (review UI; quote threading headers). |
-| `parsers/indiamart.ts`: `parseIndiaMart`, `isIndiaMart`, `parseInlineKv`, `splitBuyleadIdentity`, `extractAddress`, `mentionsForeignCountry` | IndiaMART enquiry/buy-lead/export emails → lead fields. |
+| `parsers/indiamart.ts`: `parseIndiaMart`, `isIndiaMart`, `parseInlineKv`, `splitBuyleadIdentity`, `companyAndLocation`, `extractAddress`, `mentionsForeignCountry` | IndiaMART enquiry/buy-lead/export emails → lead fields. Enquiries come in two buyer layouts: "Click to call:" (older) and "Below are the Buyer details" with "Mobile:" (since December 2026; `companyAndLocation` splits its address line). |
 | `parsers/tradeindia.ts`: `parseTradeIndia`, `isTradeIndia`, `extractRfiId` | TradeIndia emails → lead fields + `rfi_id` (dedupes with the API); "Call from +91…" and "Phone Inquiry" emails are calls (`call: true`). IndiaMART's "Enquiry by Phone" emails are calls too (`parsers/indiamart.ts`). |
 | `parsers/text.ts`: `htmlToText`, `bestText`, `isUsableText`, `lines`, `clean`, `parseIndianLocation`, `titleCase`, `decodeEntities`, state/country lists | Text helpers shared by the parsers. |
 

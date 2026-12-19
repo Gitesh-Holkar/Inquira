@@ -1,0 +1,35 @@
+{
+  "_anonymised": true,
+  "id": "indiamart-enquiry-buyer-details-html",
+  "format": "indiamart.enquiry",
+  "from": "Rohan Mehta <buyershelpdesk@indiamart.com>",
+  "to": [
+    "sales@seller.example"
+  ],
+  "cc": [],
+  "subject": "Enquiry for Dextrin Powder from Rohan Mehta",
+  "date": "2026-12-12T10:39:15Z",
+  "text": "Dear User",
+  "html": "<!doctype html><html><head><title>Enquiry for Dextrin Powder</title><style>.btn{color:#fff}</style></head>\n<body><table width=\"100%\"><tr><td><a href=\"https://m.indiamart.com/app\">Download App</a></td></tr></table>\n<table><tr><td>\n<p>Hi <span style=\"font-weight:700\">Ravi Kumar</span> ,</p>\n<p>I received your company details from IndiaMART while searching for<br><b>Dextrin Powder</b> .</p>\n</td></tr></table>\n<table><tbody>\n<tr><td colspan=\"3\"><strong>Below are the requirement details :</strong></td></tr>\n<tr><td style=\"font-weight:bold\">Quantity</td><td>:</td><td>500 kg</td></tr>\n<tr><td style=\"font-weight:bold\">Packaging Size</td><td>:</td><td>50 kg</td></tr>\n<tr><td style=\"font-weight:bold\">Buyer Filled Details</td><td>:</td><td>The buyer makes adhesives for paper packaging.</td></tr>\n<tr><td style=\"font-weight:bold\">Probable Order Value</td><td>:</td><td>Rs. 1 to 2 Lakh</td></tr>\n</tbody></table>\n<div class=\"btn\"><a href=\"https://m.indiamart.com/call\">Call</a></div>\n<div class=\"btn\"><a href=\"https://m.indiamart.com/messages\">Chat</a></div>\n<table><tbody>\n<tr><td colspan=\"3\"><strong>Below are the Buyer details :</strong></td></tr>\n<tr><td>Products of Interest</td><td>:</td><td>Corrugated Boxes,Gum Powder</td></tr>\n<tr><td>Sells</td><td>:</td><td>Paper Adhesives, Lamination Gum</td></tr>\n<tr><td>Requirements till now</td><td>:</td><td>4</td></tr>\n</tbody></table>\n<table><tbody>\n<tr><td>Regards</td></tr>\n<tr><td><span style=\"font-weight:700\">Rohan Mehta</span></td></tr>\n<tr><td><span>Sample Polymers, 12,Industrial Estate,Fazalganj,, Kanpur - 208012, Uttar Pradesh, India</span></td></tr>\n<tr><td>Mobile: <a href=\"tel:+91-9000001601\">+91-9000001601</a></td></tr>\n<tr><td>Email: <a href=\"mailto:rohan.mehta@example.com\">rohan.mehta@example.com</a> <span style=\"color:#2e7d32\">&#10003;</span></td></tr>\n</tbody></table>\n<table><tr><td><a href=\"https://help.indiamart.com/\">Need Help?</a></td></tr><tr><td>|</td></tr><tr><td><a href=\"https://help.indiamart.com/contact-us/\">Contact Us</a></td></tr></table>\n<p>If you'd like to unsubscribe and stop receiving these emails <a href=\"https://www.indiamart.com/unsubscribe\">click here</a> .</p>\n</body></html>",
+  "expected": {
+    "classification": "inquiry",
+    "source": "indiamart",
+    "kind": "enquiry",
+    "contact_name": "Rohan Mehta",
+    "company": "Sample Polymers",
+    "phone": "+919000001601",
+    "email": "rohan.mehta@example.com",
+    "city": "Kanpur",
+    "state": "Uttar Pradesh",
+    "country": "India",
+    "product": "Dextrin Powder",
+    "quantity": "500 kg",
+    "international": false,
+    "message_contains": "Packaging Size: 50 kg",
+    "extras": {
+      "Interested Products": "Corrugated Boxes,Gum Powder",
+      "Deals in": "Paper Adhesives, Lamination Gum",
+      "Requirements till date": "4"
+    }
+  }
+}

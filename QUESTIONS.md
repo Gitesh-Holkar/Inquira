@@ -173,3 +173,7 @@ Each item lists the question, what I assumed so the build could continue, and wh
 - **Please confirm the defaults:** send window 09:00–19:00 IST, Monday to Saturday; at most 10 automatic emails an hour and 40 a day; a follow-up after 3 days without a reply.
 - **WhatsApp Cloud API** (sending WhatsApp without a tap) is not built: it needs Meta's per-message fees approved (GOAL G-OUT-8). Until then WhatsApp opens on your phone with the text filled in.
 
+## Q-023 — TradeIndia "My Buy Trade Leads API" (19 Dec 2026)
+- **What it is:** TradeIndia's account shows two APIs. **My Inquiry API** (`my_inquiry.html`) returns the enquiries buyers send you; Inquira uses it. **My Buy Trade Leads API** (`my_buy_leads.html`, with `responded_buy_leads=1` for the ones you responded to) returns buyers' posted requirements that any supplier can answer, like IndiaMART's Buy Leads.
+- **Not used by Inquira.** Inquira's Buy Leads feature is IndiaMART only and only suggests (G-SRC-8, ADR-020). TradeIndia does not say whether a buy trade lead you respond to also appears in My Inquiry API.
+- **Question:** do you want it? (a) Buy trade leads you responded to become leads, so they are followed up in Inquira; (b) the latest buy trade leads are listed for the Claude connector to suggest, as for IndiaMART; or (c) neither. It would be built and tested against a fake TradeIndia first.

@@ -33,7 +33,7 @@ Agents never call these live accounts (`AGENTS.md` rule 13). Everything is devel
 | --- | --- |
 | **Purpose** | Pull enquiries from TradeIndia's "My Inquiry API". TradeIndia also hosts the company website, so website enquiries arrive here too (GOAL G-SRC-3). Calls (ADR-036): TradeIndia documents no call type; a row from sender "Phone Inquiry", with "Call Back Immediately at +91…" or an inquiry type naming a call is taken as a call (as in its emails; Q-019). |
 | **Code** | `src/modules/sources/tradeindia/client.ts`, `normalize.ts`, `service.ts`. |
-| **Endpoint** | `GET https://www.tradeindia.com/utils/my_inquiry.html` with `userid`, `profile_id`, `key`, `from_date`, `to_date` (`YYYY-MM-DD`), `limit`, `page_no`. |
+| **Endpoint** | `GET https://www.tradeindia.com/utils/my_inquiry.html` with `userid`, `profile_id`, `key`, `from_date`, `to_date` (`YYYY-MM-DD`), `limit`, `page_no` (confirmed on the owner's account page, 19 Dec 2026). TradeIndia's other API, My Buy Trade Leads (`my_buy_leads.html`), is not used (Q-023). |
 | **Auth** | User ID, profile ID and key from the seller account, stored encrypted. |
 | **Dates** | `from_date` and `to_date` are built as **IST calendar dates** (`tradeIndiaDay`). This is an assumption: TradeIndia is an Indian service and publishes no specification. A UTC date would end "yesterday" between 00:00 and 05:30 IST. |
 | **Limits handled** | Unknown officially. Inquira uses 7-day windows, 50 rows a page and 1.5 seconds between calls ([ADR-012](decisions/ADR-012-tradeindia-sync-windows.md)). A run stops starting new requests after 35 seconds; the position is saved after every window in `integrations.cursor.resume`, so the first 30-day load continues across runs instead of restarting. |

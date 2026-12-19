@@ -1,0 +1,33 @@
+{
+  "_anonymised": true,
+  "id": "indiamart-enquiry-buyer-details-text",
+  "format": "indiamart.enquiry",
+  "from": "Karan <buyershelpdesk@indiamart.com>",
+  "to": [
+    "sales@seller.example"
+  ],
+  "cc": [],
+  "subject": "Enquiry for pea protein isolate from Karan",
+  "date": "2026-12-13T04:15:13Z",
+  "text": "\r\n\r\n\r\nDownload App\r\n\r\n\r\n  Hi Ravi Kumar ,\r\n\r\n\r\nI received your company details from IndiaMART while searching for\r\npea protein isolate .\r\n\r\n\r\nBelow are the requirement details : Quantity : 260 kg Form : Isolate Protein Content % : 85% Grade : Food Grade Packaging Type : HDPE Bag Solubility : Standard Certification : FSSAI Delivery Timeline : Flexible Purchase Frequency : Monthly Payment Terms : Credit required Buyer Profile : Individual buyer Additional Details : Small first order, then 1 to 3 ton a month\r\n\r\n\r\n  \r\n    \r\n               Call\r\n            \r\n               Chat\r\n            \r\n\r\n\t\r\n\t\tBelow are the Buyer details : Requirements till now : 0\r\n\t\tSmall first order, then 1 to 3 ton a month\r\n\t\tRegards Karan Sample Foods, 12/4, Main Road, Salem - 636007, Tamil Nadu, India Mobile: +91-9000001603 Email: karan.foods@example.com ✓    \r\n\t\t\r\n\r\n          Need Help?\r\n            |  \r\n          Contact Us\r\n             \r\nIf you'd like to unsubscribe and stop receiving these emails click here .\r\n",
+  "html": null,
+  "expected": {
+    "classification": "inquiry",
+    "source": "indiamart",
+    "kind": "enquiry",
+    "contact_name": "Karan",
+    "company": "Sample Foods",
+    "phone": "+919000001603",
+    "email": "karan.foods@example.com",
+    "city": "Salem",
+    "state": "Tamil Nadu",
+    "country": "India",
+    "product": "pea protein isolate",
+    "quantity": "260 kg",
+    "international": false,
+    "message_contains": "Payment Terms: Credit required",
+    "extras": {
+      "Requirements till date": "0"
+    }
+  }
+}

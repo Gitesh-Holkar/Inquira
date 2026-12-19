@@ -4,6 +4,11 @@ What a user or an operator would notice, newest first. Internal refactors are no
 
 ## Unreleased
 
+### 19 Dec 2026 — IndiaMART enquiry emails in IndiaMART's new layout become leads again
+- IndiaMART changed its enquiry emails in December 2026 ("I received your company details from IndiaMART while searching for …", then "Below are the Buyer details", "Mobile:" and "Email:"). Inquira could not read them, so those enquiries waited in **Review** instead of becoming leads.
+- They now become leads with the buyer's name, company, mobile, email, city, product, quantity and requirement details. What IndiaMART says about the buyer ("Products of Interest", "Sells", "Requirements till now") is kept with the lead's details.
+- The ones already waiting in Review are read again by themselves within 10 minutes and move to Leads. No reply is prepared automatically for enquiries more than two days old; reply to those yourself.
+
 ### 13 Dec 2026 — Settings → Claude / MCP is simpler
 - The page now starts with **Connect Claude** (web, desktop app, phone): the three steps and the connector address with a **Copy** button. No token is needed for that.
 - **Who has access** lists the Claude connection and any tokens, each with **Revoke**; revoked and expired ones are folded away.

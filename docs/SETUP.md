@@ -194,7 +194,7 @@ If you ever see the red **Reconnect Gmail** banner (password changed, access rem
 ## 6. Connect TradeIndia
 
 1. Sign in to TradeIndia → **My Profile** → **Inquiries and Contacts** → **My Inquiry API**.
-2. Copy the **User ID**, **Profile ID** and **Key**.
+2. Copy the **User ID**, **Profile ID** and **Key**. TradeIndia also has a **My Buy Trade Leads API** page; Inquira does not use it, so if its values differ, take the ones on the My Inquiry API page.
 3. In Inquira, go to **Settings → Integrations → TradeIndia**, paste the three values → **Save credentials** → **Test connection**.
 4. When the test succeeds, Inquira backfills the last 30 days, then syncs every 10 minutes (§8).
 
